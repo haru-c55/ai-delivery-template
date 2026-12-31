@@ -3,19 +3,20 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "examples/*/packages/*"
   ],
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "check": "npm run check:docs && npm run typecheck && npm test",
+    "check": "npm run check:docs && npm run test:tools",
     "check:docs": "node scripts/check-docs.mjs",
+    "test:tools": "node --test scripts/*.test.mjs",
     "trace": "node scripts/check-docs.mjs --trace",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "node --test scripts/*.test.mjs && npm test --workspaces --if-present",
-    "storybook": "npm run storybook -w @app/ui",
-    "build-storybook": "npm run build-storybook -w @app/ui"
+    "example:check": "node scripts/check-docs.mjs --root examples/request-approval && npm run typecheck --workspaces --if-present && npm test --workspaces --if-present",
+    "example:trace": "node scripts/check-docs.mjs --root examples/request-approval --trace",
+    "example:storybook": "npm run storybook -w @app/ui",
+    "example:build-storybook": "npm run build-storybook -w @app/ui"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

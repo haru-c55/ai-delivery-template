@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { inspect } from "./check-docs.mjs";
+import { TECH_ITEMS, inspect } from "./check-docs.mjs";
 
 function run(files) {
   const root = mkdtempSync(join(tmpdir(), "check-docs-"));
@@ -19,7 +19,11 @@ function run(files) {
 }
 const md = (meta, body = "") => `---\n${Object.entries(meta).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n${body}`;
 const approved = { status: "approved", approved_by: "担当者", approved_at: "2027-01-05" };
+const table = (decide = () => "| 決めた | ADR-001 |") => TECH_ITEMS.map((name) => `| ${name} ${decide(name)}`).join("\n");
+const technology = (body, meta = approved) => md({ id: "ARC-000", title: "技術選定", kind: "technology", ...meta }, body);
 const good = {
+  "docs/arc.md": technology(table()),
+  "docs/adr.md": md({ id: "ADR-001", title: "技術", ...approved }),
   "docs/r.md": md({ id: "RD-001", title: "要件", ...approved }, "### REQ-001 提出\n"),
   "docs/d.md": md({ id: "DD-001", title: "設計", ...approved, refs: "[REQ-001]" }),
   "work/tickets/t.md": md({ id: "T-001", title: "作る", status: "doing", refs: "[REQ-001, DD-001]" }),
@@ -42,7 +46,54 @@ test("テストのない完了を見つけ、テストがあれば通す", () =>
   has(run(done), "テストに REQ-001");
   assert.deepEqual(run({ ...done, "packages/domain/src/a.test.ts": 'test("REQ-001")' }).errors, []);
 });
-test("ドメインから外への依存を見つける", () => {
-  has(run({ "packages/domain/src/a.ts": 'import x from "react";' }), "react");
-  has(run({ "packages/domain/src/a.ts": 'import "../../ui/x.ts";' }), "../../ui");
+test("技術選定が終わるまで着手できず、試作だけは着手できる", () => {
+  const open = { ...good, "docs/arc.md": technology(table((n) => (n === "言語" ? "| 未決定 | |" : "| 決めた | ADR-001 |"))) };
+  has(run(open), "言語が未決定");
+  const { "docs/arc.md": _, ...missing } = good;
+  has(run(missing), "技術選定の文書");
+  has(run({ ...good, "docs/arc.md": technology("| 構成 | A | ADR-001 |") }), "CIが未決定");
+  has(run({ ...good, "docs/arc.md": technology(table(), { status: "review" }) }), "ARC-000 が未承認");
+  has(run({ ...good, "docs/adr.md": md({ id: "ADR-001", title: "技術", status: "review" }) }), "ADR-001が未承認");
+  const spike = md({ id: "T-001", title: "試す", status: "doing", type: "spike", refs: "[REQ-001]" });
+  assert.deepEqual(run({ ...open, "work/tickets/t.md": spike }).errors, []);
 });
+test("不要とした項目にはADRがなくてよい", () =>
+  assert.deepEqual(run({ ...good, "docs/arc.md": technology(table((n) => (n === "DB" ? "| 不要 | |" : "| 決めた | ADR-001 |"))) }).errors, []));
+
+test("各言語のテストから要件を見つける", () => {
+  for (const file of ["a/x.spec.ts", "a/x_test.go", "a/src/test/java/XTest.java", "a/test_x.py"]) {
+    const row = run({ ...good, [file]: "REQ-001" }).trace.find((r) => r.id === "REQ-001");
+    assert.deepEqual(row.tests, [file]);
+  }
+});
+
+const domainCases = {
+  TypeScript: {
+    dir: "packages/domain/src", file: "order/a.ts", extra: {},
+    ok: 'import { b } from "../b.ts";\n// from "react"', ng: { react: 'import x from "react";', "../../../ui/x.ts": 'import "../../../ui/x.ts";' },
+  },
+  Go: {
+    dir: "backend/internal/order/domain", file: "a.go", extra: { "backend/go.mod": "module example.com/app\n" },
+    ok: 'package domain\nimport (\n  "errors"\n  "time"\n  v "example.com/app/internal/order/domain/value"\n)',
+    ng: { "database/sql": 'import "database/sql"', "github.com/x/y": 'import (\n "github.com/x/y"\n)', "example.com/app/internal/order/infra": 'import "example.com/app/internal/order/infra"' },
+  },
+  Java: {
+    dir: "backend/src/main/java/com/example/order/domain", file: "A.java", extra: {},
+    ok: "package com.example.order.domain;\nimport java.time.Instant;\nimport com.example.order.domain.value.Money;",
+    ng: { "org.springframework.stereotype.Service": "import org.springframework.stereotype.Service;", "java.sql.Date": "import java.sql.Date;", "com.example.order.infra.Db": "import com.example.order.infra.Db;" },
+  },
+  Python: {
+    dir: "backend/src/app/order/domain", file: "a.py", extra: {},
+    ok: "from __future__ import annotations\nimport re, uuid as u\nfrom dataclasses import dataclass\nfrom .value import Money\nfrom app.order.domain.value import X",
+    ng: { sqlalchemy: "import sqlalchemy", "app.order.infra": "from app.order.infra import db", "..infra": "from ..infra import db", requests: "import re, requests" },
+  },
+};
+for (const [language, { dir, file, extra, ok, ng }] of Object.entries(domainCases)) {
+  test(`${language}: ドメインから外への依存だけを見つける`, () => {
+    const files = (text) => ({ "delivery.config.json": JSON.stringify({ domain: [dir] }), ...extra, [`${dir}/${file}`]: text });
+    assert.deepEqual(run(files(ok)).errors, []);
+    for (const [name, text] of Object.entries(ng)) has(run(files(text)), `ドメインから ${name} に`);
+  });
+}
+test("ドメインの場所の書き間違いを見つける", () =>
+  has(run({ "delivery.config.json": '{"domain":["none"]}' }), "検査できるソースがありません"));

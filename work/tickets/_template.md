@@ -2,9 +2,12 @@
 id: T-xxx
 title: <成果を1文で>
 status: todo
+type: feature
 refs: []
 ---
 # T-xxx <成果を1文で>
+
+<!-- 技術を選ぶための試作なら type を spike にする -->
 
 ## 目的
 ## 受け入れ条件

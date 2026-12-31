@@ -15,7 +15,7 @@ refs: [REQ-001, REQ-002, DOM-001, SCR-001, DD-001]
 API、DB、認証、申請一覧、同時更新の結合テスト。
 
 ## 触ってよい範囲
-`packages/domain`、`packages/ui`
+`packages/domain`、`packages/ui`（この例題のフォルダ内）
 
 ## 作業記録
 - ひな形の作成時: ドメインとモックを実装。次は `/architecture` でAPIとDBを決める

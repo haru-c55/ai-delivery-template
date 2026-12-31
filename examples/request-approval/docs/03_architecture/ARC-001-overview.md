@@ -3,7 +3,7 @@ id: ARC-001
 title: アーキテクチャ設計 全体
 status: review
 example: true
-refs: [NFR-001, NFR-002, DOM-001, ADR-001]
+refs: [NFR-001, NFR-002, DOM-001, ADR-001, ARC-000]
 ---
 # アーキテクチャ設計 全体
 

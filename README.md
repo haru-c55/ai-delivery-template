@@ -5,15 +5,18 @@
 
 ## 使い始める
 ```bash
-npm install
-npm run check
-npm run storybook
-```
-Node.js 22.18以上が必要。
+npm run check               # 文書の検査。Node.jsだけで動く
 
-1. 例題（申請と承認）を見て、工程のつながりをつかむ
-2. 例題の文書とコードを消すか、自分の案件に置き換える
-3. Claude Codeなら `/requirements` から始める。ほかのAIには `AGENTS.md` と `.claude/skills/<名前>/SKILL.md` を読ませる
+npm install                 # ここから下は例題を動かすとき
+npm run example:check
+npm run example:trace
+npm run example:storybook   # http://localhost:6006
+```
+Node.js 22.18以上が必要。検査に使うだけで、**案件の開発言語は決めていない。**
+
+1. `examples/request-approval` を見て、工程のつながりをつかむ
+2. Claude Codeなら `/requirements` から始める。ほかのAIには `AGENTS.md` と `.claude/skills/<名前>/SKILL.md` を読ませる
+3. `/architecture` で[構成パターン](docs/03_architecture/patterns/README.md)と[言語](docs/03_architecture/patterns/languages.md)を選び、`ARC-000-technology.md` を埋める。承認されるまで実装には着手できない
 
 例題の文書には `example: true` が付いていて、承認の確認が免除される。**実案件の文書には付けない。**
 
@@ -23,10 +26,15 @@ Node.js 22.18以上が必要。
 | `AGENTS.md` | 人とAIの共通の地図 |
 | `docs/` | 工程ごとの設計書と `_template.md` |
 | `work/tickets/` | 作業の単位と引き継ぎの記録 |
-| `packages/domain` | 業務ルール（依存なしのTypeScript） |
-| `packages/ui` | 画面モックとStorybook |
+| `docs/03_architecture/patterns/` | 6つの構成パターンと4つの言語の組み合わせ |
+| `delivery.config.json` | 業務ルールの置き場所。依存の検査に使う |
+| `examples/` | 例題。構成A + TypeScript |
 | `.claude/skills/` | 工程ごとの手順 |
-| `scripts/check-docs.mjs` | ID、参照、承認、要件の抜けを検査 |
+| `scripts/check-docs.mjs` | ID、参照、承認、技術選定、要件の抜け、ドメインの依存を検査 |
+
+## 検査できる言語
+テストと要件の対応、ドメインの依存は、TypeScript / JavaScript、Go、Java、Pythonを調べる。
+ほかの言語は `scripts/check-docs.mjs` の `LANGUAGES` に足す。importの記述だけを見るので、完全修飾名での直接利用などは見つけられない。
 
 ## 含まないもの
 DB、APIサーバー、認証、デプロイ先は案件ごとに違うため入れていない。`/architecture` で決め、ADRに残してから追加する。
