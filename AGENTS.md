@@ -1,0 +1,39 @@
+# AGENTS.md
+
+人とAIが同じ情報を見て開発するための地図。詳細はリンク先が正で、ここには書き足しすぎない。
+
+## 最初に読むもの
+1. 担当チケット `work/tickets/T-xxx.md`
+2. チケットの `refs` にある設計書
+3. 前回の続きなら、チケット末尾の「作業記録」
+
+## 工程と置き場所
+| 工程 | 場所 | ID | スキル |
+|---|---|---|---|
+| 要件定義 | `docs/01_requirements/` | REQ / NFR | `/requirements` |
+| ドメイン設計 | `docs/02_domain/` | DOM | `/domain-modeling` |
+| アーキテクチャ設計 | `docs/03_architecture/` | ARC / ADR | `/architecture` |
+| 基本設計（画面、API、モック） | `docs/04_basic-design/` | BD / SCR / API | `/basic-design` |
+| 詳細設計 | `docs/05_detailed-design/` | DD | `/detailed-design` |
+| 実装 | `packages/`、`work/tickets/` | T | `/implement-ticket` |
+| 運用設計 | `docs/06_operations-design/` | OPS | `/operations-design` |
+| 運用 | `docs/07_operations/` | RB / INC | `/operate` |
+
+各工程の承認は `/review-gate`、振り返りは `/retro`。進め方は `docs/00_guide/workflow.md`。
+
+## 守ること
+- 設計書を `approved` にできるのは人だけ。AIは `review` までにする。
+- 不明点は推測で埋めず、文書の「未決事項」に書いて人に聞く。
+- 要件にない機能を足さない。必要なら要件の変更として提案する。
+- 1チケット1PR。テストを消したり弱めたりして通さない。
+- `packages/domain` は外部ライブラリ、画面、DB、通信に依存しない。
+- 用語は `docs/02_domain/glossary.md` に合わせる。
+- 秘密情報、個人情報、本番データを文書、テスト、プロンプトに入れない。
+- 本番への変更、データ削除、外部送信は、人の承認を得てから行う。
+
+## 確認コマンド
+```bash
+npm run check       # 文書の整合性、型、テスト（完了前に必ず通す）
+npm run trace       # 要件から設計、チケット、テストまでの対応表
+npm run storybook   # 画面モック http://localhost:6006
+```
