@@ -1,7 +1,7 @@
 // ひな形のコピーを、案件用に1回だけ整える。終わると、このファイルも消える。
 // 使い方: npm run init -- "案件名" [--name リポジトリ名] [--keep-examples]
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -60,6 +60,7 @@ edit(".github/workflows/check.yml", strip);
 edit("package.json", (text) => {
   const data = JSON.parse(text);
   data.name = name;
+  data.license = "UNLICENSED";
   delete data.scripts.init;
   if (!keep) {
     delete data.workspaces;
@@ -72,7 +73,8 @@ for (const entry of readdirSync(join(root, "docs"), { recursive: true })) {
   if (entry.endsWith(".md")) edit(join("docs", entry), (text) => text.replace(/^(\| 0\.1 \| )\d{4}-\d{2}-\d{2}( \| 初版 )/m, `$1${today}$2`));
 }
 if (!keep) rmSync(join(root, "examples"), { recursive: true, force: true });
-for (const file of ["init.mjs", "init.test.mjs"]) if (existsSync(join(root, "tools", file))) rmSync(join(root, "tools", file));
+// ひな形のMIT-0を外す（表示の義務はない）。案件の権利は契約で決める
+for (const file of ["LICENSE", "CONTRIBUTING.md", "tools/init.mjs", "tools/init.test.mjs"]) rmSync(join(root, file), { force: true });
 
 const npm = (...args) => {
   const run = spawnSync("npm", args, { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
@@ -88,6 +90,6 @@ console.log(`
 次にすること
 1. 差分を確かめてコミットする
 2. 非公開のリポジトリで、main への直接pushを禁止し、PR、自動検査 check、人の承認を必須にする
-3. 顧客の情報をAIに入れてよいか、契約と会社の決まりを確かめる
+3. 成果物の権利と、顧客の情報をAIに入れてよいかを、契約と会社の決まりで確かめる
 4. docs/00_guide/documents.md で、作る設計書を決める
 5. Claude Codeなら /requirements から始める`);

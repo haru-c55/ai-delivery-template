@@ -1,6 +1,7 @@
 {
   "name": "ai-delivery-template",
   "private": true,
+  "license": "MIT-0",
   "type": "module",
   "workspaces": [
     "examples/*/packages/*"

@@ -35,4 +35,4 @@ status: draft
 | 設置場所と環境への配慮 | 自前の設備に置くか、データを置いてよい国。省エネなどの決まり | F.3、F.4、F.5 |
 | 予算と納期 | 初めの費用と毎月の費用の上限、動かせない日付、減らしてよい範囲 | なし |
 
-出典: [IPA 非機能要求グレード2018](https://www.ipa.go.jp/archive/digital/iot-en-ci/jyouryuu/hikinou/ent03-b.html)、[デジタル庁 標準ガイドライン](https://www.digital.go.jp/resources/standard_guidelines)。番号は、IPAの中項目。詳しい水準の選択肢は、原本を見る。
+出典: [IPA 非機能要求グレード2018](https://www.ipa.go.jp/archive/digital/iot-en-ci/jyouryuu/hikinou/ent03-b.html)、[デジタル庁 標準ガイドライン](https://www.digital.go.jp/resources/standard_guidelines)。番号は、IPAの中項目。質問の文は独自に書いたもので、IPAの資料の写しではない。詳しい水準の選択肢は、原本を見る。

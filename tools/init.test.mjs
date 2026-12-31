@@ -30,10 +30,11 @@ test("案件名を入れ、例題とその設定をすべて消す", () => withC
   assert.equal(JSON.parse(read("delivery.config.json")).title, "経費 $& 精算");
   assert.match(read("README.md"), /^# 経費 \$& 精算\n/);
   const pkg = JSON.parse(read("package.json"));
-  assert.deepEqual([pkg.name, pkg.workspaces, pkg.scripts.init], ["expense", undefined, undefined]);
+  assert.deepEqual([pkg.name, pkg.license, pkg.workspaces, pkg.scripts.init], ["expense", "UNLICENSED", undefined, undefined]);
+  assert.ok(!existsSync(join(root, "LICENSE")) && !existsSync(join(root, "CONTRIBUTING.md")));
   assert.ok(!existsSync(join(root, "examples")) && !existsSync(join(root, "tools/init.mjs")));
   for (const file of ["README.md", "AGENTS.md", "package.json", ".github/workflows/check.yml"]) {
-    assert.doesNotMatch(read(file), /example|例題|template:|ai-delivery-template|npm run init/, file);
+    assert.doesNotMatch(read(file), /MIT-0|example|例題|template:|ai-delivery-template|npm run init/, file);
   }
   assert.match(read(".github/workflows/check.yml"), /npm run check/);
 }));
