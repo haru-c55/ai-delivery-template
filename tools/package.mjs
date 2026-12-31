@@ -64,12 +64,18 @@ try {
   const shots = new Map(wanted.map((title) => [title, []]));
   if (wanted.length > 0) {
     const indexPath = join(storybook, "index.json");
-    if (!storybook || !existsSync(indexPath)) fail("Storybookのビルド結果がありません。delivery.config.json の storybook を確かめてください");
-    const stories = Object.values(JSON.parse(readFileSync(indexPath, "utf8")).entries).filter((e) => e.type === "story");
+    const built = storybook !== "" && existsSync(indexPath);
+    const stories = built ? Object.values(JSON.parse(readFileSync(indexPath, "utf8")).entries).filter((e) => e.type === "story") : [];
     const page = await browser.newPage({ viewport: { width: 540, height: 400 }, deviceScaleFactor: 2 });
     for (const title of wanted) {
       const found = stories.filter((s) => s.title === title && !s.tags?.includes("no-print"));
-      if (found.length === 0) fail(`Storybookに「${title}」がありません`);
+      if (found.length === 0) {
+        // 承認済みの文書で画面が欠けていたら止め、作成中なら「準備中」として進める
+        const doc = content.docs.find((d) => d.status === "approved" && d.body.includes(`<!-- stories: ${title} -->`));
+        const reason = built ? `Storybookに「${title}」がありません` : `Storybookのビルド結果がなく「${title}」を入れられません`;
+        if (doc) fail(`${reason}（${doc.id} は承認済み）`);
+        console.warn(`注意: ${reason}。「画面は準備中」と入れます`);
+      }
       for (const story of found) {
         await page.goto(`${origin}/storybook/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`);
         await page.addStyleTag({ url: FONT });
@@ -95,6 +101,7 @@ try {
       html: ({ text }) => {
         const title = /<!-- stories: (.+?) -->/.exec(text)?.[1];
         if (!title) return esc(text);
+        if (shots.get(title).length === 0) return `<p class="pending">画面は準備中です（${esc(title)}）</p>`;
         return `<div class="shots">${shots.get(title).map((s) => `<figure><figcaption>${esc(s.name)}</figcaption><img src="${s.src}" alt=""></figure>`).join("")}</div>`;
       },
     },

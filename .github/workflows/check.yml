@@ -22,6 +22,8 @@ jobs:
         run: node scripts/check-docs.mjs --base "origin/$BASE"
         env:
           BASE: ${{ github.base_ref }}
-      # 技術が決まったら、ビルドとテストをここに足す。例題を消したら、以下も消す
+      # 技術が決まったら、ビルドとテストをここに足す
+      # template:start
       - run: npm run example:check
       - run: npm run example:build-storybook
+      # template:end

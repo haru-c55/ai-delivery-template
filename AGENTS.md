@@ -20,7 +20,10 @@
 | テスト計画、受け入れテスト | `docs/08_test/` | TP / UAT | `/acceptance-test` |
 | 運用 | `docs/07_operations/` | RB / INC | `/operate` |
 
-構成、言語、ブランチ、リリースの候補は `docs/03_architecture/patterns/`。`examples/` は書き方の見本で、実案件の決定として扱わない。
+構成、言語、ブランチ、リリースの候補は `docs/03_architecture/patterns/`。
+<!-- template:start -->
+`examples/` は書き方の見本で、実案件の決定として扱わない。
+<!-- template:end -->
 
 作る設計書は `docs/00_guide/documents.md` で決める。合意後の変更は `/change-request`、業務ユーザーへの配布と意見の反映は `/business-review`、各工程の承認は `/review-gate`、振り返りは `/retro`。進め方は `docs/00_guide/workflow.md`。
 
