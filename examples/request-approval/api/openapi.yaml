@@ -1,0 +1,227 @@
+openapi: 3.1.0
+info:
+  title: 申請と承認 API（例題）
+  # 版は BT-001 と同じにする。変更の理由は BT-001 の変更管理表に書く
+  version: "0.2"
+  description: 画面とAPIの約束の原本。エラーのコードと表示は ERR-001 が正。
+servers:
+  - url: /api
+security:
+  - session: []
+tags:
+  - name: requests
+    description: 申請
+paths:
+  /requests:
+    post:
+      operationId: createRequest
+      summary: 下書きを作る
+      description: 件名と理由は、提出するまで空でもよい
+      tags: [requests]
+      x-api-id: API-003
+      x-requirements: [REQ-001]
+      x-error-codes: [INVALID_INPUT, UNAUTHENTICATED, INTERNAL_ERROR]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RequestContent" }
+      responses:
+        "201":
+          description: 今の申請
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Request" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /requests/{requestId}:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    get:
+      operationId: getRequest
+      summary: 申請を見る
+      description: 申請者本人と承認者だけが見られる。下書きは本人だけ
+      tags: [requests]
+      x-api-id: API-004
+      x-requirements: [REQ-002]
+      x-error-codes: [INVALID_INPUT, UNAUTHENTICATED, NOT_FOUND, INTERNAL_ERROR]
+      responses:
+        "200":
+          description: 今の申請
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Request" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /requests/{requestId}/submit:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    post:
+      operationId: submitRequest
+      summary: 申請を提出する
+      tags: [requests]
+      x-api-id: API-001
+      x-requirements: [REQ-001]
+      x-error-codes: [INVALID_INPUT, UNAUTHENTICATED, NOT_APPLICANT, NOT_FOUND, INVALID_STATE, VERSION_CONFLICT, TITLE_REQUIRED, REASON_REQUIRED, INTERNAL_ERROR]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitInput" }
+      responses:
+        "200":
+          description: 今の申請
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Request" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /requests/{requestId}/decision:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    post:
+      operationId: decideRequest
+      summary: 申請を承認または却下する
+      tags: [requests]
+      x-api-id: API-002
+      x-requirements: [REQ-002]
+      x-error-codes: [INVALID_INPUT, UNAUTHENTICATED, SELF_APPROVAL, NOT_FOUND, INVALID_STATE, VERSION_CONFLICT, DECISION_REASON_REQUIRED, INTERNAL_ERROR]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DecisionInput" }
+      responses:
+        "200":
+          description: 今の申請
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Request" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/InternalError" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: session, description: 仮の方式。認証の技術を決めたら直す }
+  parameters:
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: 入力の形が正しくない
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: ログインしていない
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: この人には許されない操作
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: 対象がない、または見る権限がない
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: 今の状態ではできない、または先に更新された
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unprocessable:
+      description: 業務のルールに合わない
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    InternalError:
+      description: 予期しない失敗
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    RequestContent:
+      type: object
+      required: [title, reason]
+      additionalProperties: false
+      properties:
+        title: { type: string, maxLength: 100, description: 件名, examples: [検証用モニターの購入] }
+        reason: { type: string, maxLength: 2000, description: 申請の理由 }
+    SubmitInput:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+    DecisionInput:
+      type: object
+      required: [result, version]
+      additionalProperties: false
+      properties:
+        result: { type: string, enum: [approved, rejected] }
+        reason: { type: string, maxLength: 2000, description: 却下するときは必須 }
+        version: { $ref: "#/components/schemas/Version" }
+    Version: { type: integer, minimum: 1, description: 画面に表示した時の版。同時更新の検知に使う }
+    Request:
+      type: object
+      required: [id, applicantId, title, reason, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        applicantId: { type: string }
+        title: { type: string }
+        reason: { type: string }
+        status: { type: string, enum: [draft, submitted, approved, rejected] }
+        version: { $ref: "#/components/schemas/Version" }
+        submittedAt: { type: string, format: date-time, description: 提出した後だけ }
+        decision: { $ref: "#/components/schemas/Decision" }
+    Decision:
+      description: 承認または却下した後だけ
+      type: object
+      required: [result, approverId, decidedAt]
+      properties:
+        result: { type: string, enum: [approved, rejected] }
+        approverId: { type: string }
+        decidedAt: { type: string, format: date-time }
+        reason: { type: string }
+    Problem:
+      description: RFC 9457の形。codeはエラー定義（ERR）の値
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string, format: uri-reference, examples: ["about:blank"] }
+        title: { type: string, description: 利用者への表示 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        traceId: { type: string, description: 問い合わせ番号。ログと照らす }
+    ErrorCode:
+      type: string
+      enum:
+        - TITLE_REQUIRED
+        - REASON_REQUIRED
+        - DECISION_REASON_REQUIRED
+        - NOT_APPLICANT
+        - SELF_APPROVAL
+        - INVALID_STATE
+        - VERSION_CONFLICT
+        - INVALID_INPUT
+        - UNAUTHENTICATED
+        - NOT_FOUND
+        - INTERNAL_ERROR

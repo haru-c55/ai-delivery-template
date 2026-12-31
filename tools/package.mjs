@@ -1,7 +1,7 @@
 // 業務ユーザー向けの確認資料（PDF）と確認表（Excel）を dist/ に作る。
 // 使い方: node tools/package.mjs [--root <dir>]
 import { execFileSync, spawnSync } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,12 +134,20 @@ ${content.docs.map((d) => `<section class="page">${marked.parse(d.body)}</sectio
 
   // 確認表
   const data = join(out, ".review.json");
-  writeFileSync(data, JSON.stringify({ title: config.title, version: config.version, date, revision, historyTitle: HISTORY, ...content, docs: undefined }));
+  const { docs: _, acceptance, ...review } = content;
+  const base = { title: config.title, version: config.version, date, revision, historyTitle: HISTORY };
+  const sheet = (kind, value, target) => {
+    writeFileSync(data, JSON.stringify({ ...base, ...value }));
+    const run = spawnSync("uv", ["run", "--quiet", join(here, "review_sheet.py"), kind, data, target], { stdio: "inherit" });
+    rmSync(data);
+    if (run.error || run.status !== 0) fail("Excelを作れませんでした。uv が必要です（https://docs.astral.sh/uv/）");
+    return target;
+  };
   const xlsx = join(out, `確認表_${name}.xlsx`);
-  const run = spawnSync("uv", ["run", "--quiet", join(here, "review_sheet.py"), "write", data, xlsx], { stdio: "inherit" });
-  if (run.error || run.status !== 0) fail("確認表を作れませんでした。uv が必要です（https://docs.astral.sh/uv/）");
+  const made = [pdf, sheet("write", review, xlsx)];
+  for (const test of acceptance) made.push(sheet("write-uat", test, join(out, `受け入れテスト_${test.id}_v${test.version}.xlsx`)));
   if (dirty) console.warn("注意: 未コミットの変更があります。配る前にコミットして、作り直してください");
-  console.log(`${pdf}\n${xlsx}`);
+  console.log(made.join("\n"));
 } finally {
   await browser.close();
   server.close();

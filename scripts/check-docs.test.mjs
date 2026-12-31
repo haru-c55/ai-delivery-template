@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { TECH_ITEMS, findUnversioned, inspect } from "./check-docs.mjs";
+import { DELIVERABLES, TECH_ITEMS, findUnversioned, inspect } from "./check-docs.mjs";
 
 function run(files) {
   const root = mkdtempSync(join(tmpdir(), "check-docs-"));
@@ -21,12 +21,18 @@ function run(files) {
 const HISTORY = (version, approver) =>
   `\n## 変更管理表\n| 版 | 日付 | 変更内容 | 理由 | 影響する文書 | 変更者 | 承認者 |\n|---|---|---|---|---|---|---|\n| ${version} | 2027-01-05 | 初版 | | | | ${approver} |\n`;
 /** 版と変更管理表を付ける。meta で上書きできる。 */
-const md = (meta, body = "") => plainMd({ version: "1.0", ...meta }, body + HISTORY("1.0", meta.status === "approved" ? "担当者" : ""));
+const signoff = (row) => `\n## 合意（サインオフ）\n| 立場 | 氏名 | 対象の版 | 結果 | 条件 | 日付 |\n|---|---|---|---|---|---|\n${row}\n`;
+const SIGNED = signoff("| 業務の責任者 | 担当者 | 1.0 | 合意 | | 2027-01-05 |");
+const md = (meta, body = "") =>
+  plainMd({ version: "1.0", ...meta }, body + (meta.id?.startsWith("RD") && meta.status === "approved" ? SIGNED : "") + HISTORY("1.0", meta.status === "approved" ? "担当者" : ""));
 const plainMd = (meta, body = "") => `---\n${Object.entries(meta).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n${body}`;
 const approved = { status: "approved", approved_by: "担当者", approved_at: "2027-01-05" };
 const table = (decide = () => "| 決めた | ADR-001 |") => TECH_ITEMS.map((name) => `| ${name} ${decide(name)}`).join("\n");
 const technology = (body, meta = approved) => md({ id: "ARC-000", title: "技術選定", kind: "technology", ...meta }, body);
+const deliverables = (decide = () => "作る | |", meta = approved) =>
+  md({ id: "DOC-001", title: "一覧", kind: "deliverables", ...meta }, `| 設計書 | 決定 | リンクまたは理由 |\n|---|---|---|\n${DELIVERABLES.map((n) => `| ${n} | ${decide(n)}`).join("\n")}\n`);
 const good = {
+  "docs/doc.md": deliverables(),
   "docs/arc.md": technology(table()),
   "docs/adr.md": md({ id: "ADR-001", title: "技術", ...approved }),
   "docs/r.md": md({ id: "RD-001", title: "要件", ...approved }, "### REQ-001 提出\n"),
@@ -126,7 +132,59 @@ test("承認済みの内容を、版を上げずに変えたことを見つけ�
     assert.equal(findUnversioned(root, "HEAD").length, 1);
     writeFileSync(file, plainMd({ ...meta, version: "1.1" }, `5年\n${HISTORY("1.1", "担当者")}`));
     assert.deepEqual(findUnversioned(root, "HEAD"), []);
+
+    mkdirSync(join(root, "api"));
+    const api = (version, path) => writeFileSync(join(root, "api", "openapi.yaml"), `info:\n  version: "${version}"\npaths: ${path}\n`);
+    api("1.0", "a");
+    writeFileSync(join(root, "docs", "bt.md"), md({ id: "BT-001", title: "API", ...approved }, "| ID |\n|---|\n| API-001 |\n"));
+    git("add", ".");
+    git("commit", "-qm", "y");
+    api("1.0", "b");
+    assert.equal(findUnversioned(root, "HEAD").length, 1);
+    api("1.1", "b");
+    assert.deepEqual(findUnversioned(root, "HEAD"), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("作る設計書が決まるまで着手できない", () => {
+  has(run({ ...good, "docs/doc.md": deliverables((n) => (n === "ER図" ? "未決定 | |" : "作る | |")) }), "ER図が未決定");
+  has(run({ ...good, "docs/doc.md": deliverables((n) => (n === "バッチ" ? "不要 | |" : "作る | |")) }), "バッチを不要とする理由");
+  has(run({ ...good, "docs/doc.md": deliverables(undefined, { status: "review" }) }), "DOC-001 が未承認");
+  const { "docs/doc.md": _, ...missing } = good;
+  has(run(missing), "作る設計書の一覧");
+});
+test("合意がそろわない要件定義の承認を見つける", () => {
+  const rd = (row) => ({ "docs/r.md": plainMd({ id: "RD-001", title: "要件", version: "1.0", ...approved }, (row ? signoff(row) : "") + HISTORY("1.0", "担当者")) });
+  has(run(rd()), "節がありません");
+  has(run(rd("| 業務の責任者 | | | | | |")), "業務の責任者の合意がありません");
+  has(run(rd("| 業務の責任者 | 担当者 | 0.9 | 合意 | | 2027-01-05 |")), "0.9 と、今の版 1.0");
+  has(run(rd("| 業務の責任者 | 担当者 | 1.0 | 条件つき合意 | | 2027-01-05 |")), "条件が書かれていません");
+  has(run(rd("| 業務の責任者 | | 1.0 | 合意 | | 2027-01-05 |")), "氏名か日付");
+  assert.deepEqual(run(rd("| 業務の責任者 | 担当者 | 1.0 | 合意 | | 2027-01-05 |")).errors.filter((e) => e.startsWith("docs")), []);
+});
+test("詳細設計にシーケンス図か、不要の理由を求める", () => {
+  const dd = (body) => run({ "docs/d.md": md({ id: "DD-001", title: "設計", status: "review" }, `## 処理の流れ\n${body}\n`) });
+  has(dd("文章だけ"), "シーケンス図");
+  assert.deepEqual(dd("シーケンス図: 不要（1つの部品で終わるため）").errors, []);
+  assert.deepEqual(dd("```mermaid\nsequenceDiagram\n```").errors, []);
+});
+test("受け入れテストのない要件に注意を出す", () => {
+  const uat = (id) => md({ id: "UAT-001", title: "受け入れ", status: "draft", refs: "[REQ-001]" }, `## テスト\n| 番号 | 要件 |\n|---|---|\n| 1 | ${id} |\n`);
+  assert.ok(run({ ...good, "docs/u.md": uat("なし") }).warnings.some((w) => w.includes("受け入れテスト")));
+  const result = run({ ...good, "docs/u.md": uat("REQ-001") });
+  assert.deepEqual([result.warnings, result.trace[0].acceptance, result.trace[0].design], [[], ["UAT-001"], ["DD-001"]]);
+});
+test("合意後の要件の変更に、承認された変更依頼を求める", () => {
+  const history = (reason) => `${HISTORY("1.0", "担当者")}| 1.1 | 2027-02-01 | 変更 | ${reason} | | | 担当者 |\n`;
+  const rd = (reason, cr) => run({
+    "docs/r.md": plainMd({ id: "RD-001", title: "要件", version: "1.1", ...approved }, signoff("| 業務の責任者 | 担当者 | 1.1 | 合意 | | 2027-02-01 |") + history(reason)),
+    ...(cr ? { "docs/c.md": plainMd({ id: "CR-001", title: "変更", ...cr }) } : {}),
+  });
+  has(rd("要望"), "変更依頼（CR-xxx）");
+  has(rd("CR-001"), "CR-001 がありません");
+  has(rd("CR-001", { status: "review" }), "承認されていません");
+  has(rd("CR-001", { status: "rejected" }), "承認されていません");
+  assert.deepEqual(rd("CR-001", approved).errors, []);
 });

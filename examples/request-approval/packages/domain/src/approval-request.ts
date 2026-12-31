@@ -26,9 +26,11 @@ export type ApprovalRequest = Content &
       }
   );
 
+/** 意味と表示は docs/04_basic-design/ERR-001-errors.md を参照。 */
 export type DomainErrorCode =
   | "TITLE_REQUIRED"
   | "REASON_REQUIRED"
+  | "DECISION_REASON_REQUIRED"
   | "NOT_APPLICANT"
   | "SELF_APPROVAL"
   | "INVALID_STATE";
@@ -67,7 +69,7 @@ export function decide(
   if (request.status !== "submitted") return fail("INVALID_STATE");
   if (input.approverId === request.applicantId) return fail("SELF_APPROVAL");
   const reason = input.reason?.trim();
-  if (input.result === "rejected" && !reason) return fail("REASON_REQUIRED");
+  if (input.result === "rejected" && !reason) return fail("DECISION_REASON_REQUIRED");
   return ok({
     ...request,
     status: input.result,

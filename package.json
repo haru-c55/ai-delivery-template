@@ -9,24 +9,28 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "check": "npm run check:docs && npm run test:tools",
+    "check": "npm run check:docs && npm run check:api && npm run test:tools",
     "check:docs": "node scripts/check-docs.mjs",
-    "test:tools": "node --test scripts/*.test.mjs",
+    "test:tools": "node --test \"scripts/*.test.mjs\" \"tools/*.test.mjs\"",
     "trace": "node scripts/check-docs.mjs --trace",
-    "example:check": "node scripts/check-docs.mjs --root examples/request-approval && npm run typecheck --workspaces --if-present && npm test --workspaces --if-present",
+    "example:check": "node scripts/check-docs.mjs --root examples/request-approval && node tools/check-api.mjs --root examples/request-approval && node tools/lint-api.mjs --root examples/request-approval && npm run typecheck --workspaces --if-present && npm test --workspaces --if-present",
     "example:trace": "node scripts/check-docs.mjs --root examples/request-approval --trace",
     "example:storybook": "npm run storybook -w @app/ui",
     "example:build-storybook": "npm run build-storybook -w @app/ui",
     "package": "node tools/package.mjs",
     "feedback": "uv run --quiet tools/review_sheet.py read",
-    "example:package": "npm run example:build-storybook && node tools/package.mjs --root examples/request-approval"
+    "example:package": "npm run example:build-storybook && node tools/package.mjs --root examples/request-approval",
+    "check:api": "node tools/check-api.mjs && node tools/lint-api.mjs",
+    "changes": "node scripts/check-docs.mjs --changes"
   },
   "devDependencies": {
     "@fontsource-variable/noto-sans-jp": "^6.0.1",
+    "@redocly/cli": "^2.99.0",
     "@types/node": "^26.6.12",
     "marked": "^18.4.5",
     "mermaid": "^13.0.0",
     "playwright": "^1.66.1",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "yaml": "^2.9.1"
   }
 }

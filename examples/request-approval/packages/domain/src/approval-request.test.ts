@@ -44,7 +44,7 @@ describe("REQ-002 申請を承認または却下する", () => {
   });
   test("理由なしでは却下できない", () => {
     const result = decide(submitted(), { result: "rejected", approverId: "boss", at, reason: " " });
-    assert.deepEqual(result, { ok: false, error: "REASON_REQUIRED" });
+    assert.deepEqual(result, { ok: false, error: "DECISION_REASON_REQUIRED" });
   });
   test("自分の申請は判断できない", () => {
     const result = decide(submitted(), { result: "approved", approverId: "applicant", at });

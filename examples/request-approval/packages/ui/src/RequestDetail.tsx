@@ -10,7 +10,8 @@ const STATUS_LABEL: Record<ApprovalRequest["status"], string> = {
 
 export const ERROR_MESSAGE: Record<DomainErrorCode, string> = {
   TITLE_REQUIRED: "件名を入力してください",
-  REASON_REQUIRED: "却下の理由を入力してください",
+  REASON_REQUIRED: "申請の理由を入力してください",
+  DECISION_REASON_REQUIRED: "却下の理由を入力してください",
   NOT_APPLICANT: "申請者本人だけが提出できます",
   SELF_APPROVAL: "自分の申請は承認できません",
   INVALID_STATE: "この操作は現在の状態ではできません",
@@ -41,7 +42,7 @@ export function RequestDetail({ request, currentUserId, error, onDecide }: Props
           rows={3}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          aria-invalid={error === "REASON_REQUIRED"}
+          aria-invalid={error === "DECISION_REASON_REQUIRED"}
           aria-describedby={error ? errorId : undefined}
         />
         {error && (

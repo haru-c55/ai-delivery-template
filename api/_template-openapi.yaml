@@ -1,0 +1,81 @@
+# これを openapi.yaml に写して使う。HTTPのAPIを作らない案件では不要。
+openapi: 3.1.0
+info:
+  title: <対象> API
+  # 版は、API一覧のある BT 文書と同じにする。変更の理由はその変更管理表に書く
+  version: "0.1"
+servers:
+  - url: /api
+security:
+  - session: []
+tags:
+  - name: items
+    description: 対象
+paths:
+  /items/{itemId}:
+    parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getItem
+      summary: 1件を見る
+      tags: [items]
+      x-api-id: API-001
+      x-requirements: [REQ-001]
+      x-error-codes: [INVALID_INPUT, UNAUTHENTICATED, NOT_FOUND, INTERNAL_ERROR]
+      responses:
+        "200":
+          description: 対象
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: session }
+  responses:
+    BadRequest:
+      description: 入力の形が正しくない
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: ログインしていない
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: 対象がない、または見る権限がない
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    InternalError:
+      description: 予期しない失敗
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Item:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+    Problem:
+      description: RFC 9457の形。codeはエラー定義（ERR）の値
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string, format: uri-reference, examples: ["about:blank"] }
+        title: { type: string, description: 利用者への表示 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        traceId: { type: string, description: 問い合わせ番号。ログと照らす }
+    ErrorCode:
+      type: string
+      # エラー定義（ERR）で、HTTPの欄に番号があるものと同じにする
+      enum: [INVALID_INPUT, UNAUTHENTICATED, NOT_FOUND, VERSION_CONFLICT, INTERNAL_ERROR]

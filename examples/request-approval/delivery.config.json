@@ -1,6 +1,6 @@
 {
   "title": "申請と承認（例題）",
-  "version": "0.1",
+  "version": "0.2",
   "domain": [
     "packages/domain/src"
   ],

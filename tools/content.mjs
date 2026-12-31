@@ -1,37 +1,21 @@
 // 業務ユーザー向けの文書を読み、配布用の内容を取り出す。
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { parseFrontMatter } from "../scripts/check-docs.mjs";
+import { SIGNOFF, parseFrontMatter } from "../scripts/check-docs.mjs";
+import { cells, readTable, sections } from "../scripts/markdown.mjs";
 
 export const HISTORY = "変更管理表";
 export const QUESTIONS = "確認してほしいこと";
-const DEV_COLUMNS = new Set(["コードでの名前"]);
-const KIND_ORDER = ["RD", "BD", "SCR", "DOM"];
+const DEV_COLUMNS = new Set(["コードでの名前", "HTTP", "検知する場所", "記録（ログ）"]);
+const KIND_ORDER = ["PJ", "RD", "BD", "SCR", "RPT", "ERR", "DOM"];
 
 const files = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
 
-const cells = (line) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim());
-
-/** 文章の中の最初の表を、見出しをキーにした配列で返す。 */
-export function readTable(text) {
-  const lines = text.split(/\r?\n/);
-  const start = lines.findIndex((l, i) => l.startsWith("|") && /^\|[\s:|-]+\|$/.test(lines[i + 1]?.trim() ?? ""));
-  if (start < 0) return [];
-  const head = cells(lines[start]);
-  const rows = [];
-  for (const line of lines.slice(start + 2)) {
-    if (!line.startsWith("|")) break;
-    const row = cells(line);
-    if (row.some(Boolean)) rows.push(Object.fromEntries(head.map((h, i) => [h, row[i] ?? ""])));
-  }
-  return rows;
-}
-
-/** 開発者向けの節と列、管理用のコメントを除く。画面の目印だけは残す。 */
+/** 開発者向けと社内向けの節、開発者向けの列、管理用のコメントを除く。画面の目印だけは残す。 */
 export function forBusiness(text) {
   const lines = text
-    .replace(/<!-- dev -->[\s\S]*?<!-- \/dev -->/g, "")
+    .replace(/<!-- (dev|internal) -->[\s\S]*?<!-- \/\1 -->/g, "")
     .replace(/<!--(?! stories:)[\s\S]*?-->/g, "")
     .split(/\r?\n/);
   let drop = [];
@@ -46,14 +30,6 @@ export function forBusiness(text) {
       return drop.length === 0 ? line : `| ${row.filter((_, n) => !drop.includes(n)).join(" | ")} |`;
     })
     .join("\n");
-}
-
-export function sections(body, level) {
-  const mark = "#".repeat(level);
-  return body.split(new RegExp(`^(?=${mark} )`, "m")).filter((s) => s.startsWith(`${mark} `)).map((s) => {
-    const end = s.indexOf("\n");
-    return { title: s.slice(level + 1, end < 0 ? undefined : end).trim(), text: end < 0 ? "" : s.slice(end + 1) };
-  });
 }
 
 /** Excelのセル用に、Markdownの記号を減らして短くする。 */
@@ -71,16 +47,17 @@ export function plain(text) {
 }
 
 export function collect(root) {
-  const docs = files(join(root, "docs"))
+  const all = files(join(root, "docs"))
     .filter((f) => f.endsWith(".md") && !/[\\/]_template[^\\/]*$/.test(f))
     .map((f) => ({ file: relative(root, f), raw: readFileSync(f, "utf8") }))
     .map((d) => ({ ...d, meta: parseFrontMatter(d.raw) }))
-    .filter((d) => d.meta?.audience === "business")
+    .filter((d) => ["business", "acceptance"].includes(d.meta?.audience))
     .map(({ file, raw, meta }) => {
       const body = forBusiness(raw.replace(/^---[\s\S]*?\n---\r?\n/, ""));
       return { file, ...meta, body, parts: sections(body, 2) };
     })
     .sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id));
+  const docs = all.filter((d) => d.audience === "business");
 
   const part = (doc, title) => doc.parts.find((p) => p.title === title)?.text ?? "";
   const questions = docs.flatMap((d) =>
@@ -97,11 +74,17 @@ export function collect(root) {
     });
     if (requirements.length > 0) return requirements;
     if (d.id.startsWith("SCR")) return [{ ...base, id: d.id, name: d.title, text: plain(part(d, "操作")) }];
-    return d.parts.filter((p) => ![HISTORY, QUESTIONS].includes(p.title)).map((p, i) => ({
+    return d.parts.filter((p) => ![HISTORY, QUESTIONS, SIGNOFF].includes(p.title)).map((p, i) => ({
       ...base, id: `${d.id}-${i + 1}`, name: p.title, text: plain(p.text),
     })).concat(d.parts.length <= 1 ? [{ ...base, id: d.id, name: d.title, text: plain(d.body.split(`## ${HISTORY}`)[0]) }] : []);
   });
-  return { docs, questions, items, history };
+  const signoffs = docs.flatMap((d) => readTable(part(d, SIGNOFF)).map((r) => ({ id: d.id, doc: d.title, version: d.version, role: r["立場"], org: r["会社、部署"] })));
+  const acceptance = all.filter((d) => d.audience === "acceptance").map((d) => ({
+    id: d.id, title: d.title, version: d.version, prepare: plain(part(d, "準備")),
+    cases: readTable(part(d, "テスト")).map((c) => ({ id: `${d.id}-${c["番号"]}`, requirement: c["要件"], who: c["試す人"], action: plain(c["操作"]), expected: plain(c["期待する結果"]) })),
+    history: readTable(part(d, HISTORY)).map((h) => ({ id: d.id, doc: d.title, ...h })),
+  }));
+  return { docs, questions, items, history, signoffs, acceptance };
 }
 function order(doc) {
   const index = KIND_ORDER.indexOf(doc.id.split("-")[0]);

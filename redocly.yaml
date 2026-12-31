@@ -1,0 +1,7 @@
+extends: [recommended]
+rules:
+  info-license: off
+  operation-4xx-response: error
+  operation-operationId: error
+  security-defined: error
+  no-unused-components: error

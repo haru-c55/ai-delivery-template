@@ -16,12 +16,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: npm ci
       - run: npm run check
       - if: github.event_name == 'pull_request'
         run: node scripts/check-docs.mjs --base "origin/$BASE"
         env:
           BASE: ${{ github.base_ref }}
       # 技術が決まったら、ビルドとテストをここに足す。例題を消したら、以下も消す
-      - run: npm ci
       - run: npm run example:check
       - run: npm run example:build-storybook

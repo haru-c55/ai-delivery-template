@@ -1,0 +1,18 @@
+openapi: 3.1.0
+info: 
+  title: 検査の見本
+  version: "1.0"
+paths:
+  /items:
+    get:
+      operationId: getItem
+      x-api-id: API-001
+      x-requirements: [REQ-001]
+      x-error-codes: [NOT_FOUND]
+      responses:
+        "200": { description: 対象 }
+        "404": { description: ない }
+components:
+  schemas:
+    ErrorCode:
+      enum: [NOT_FOUND]

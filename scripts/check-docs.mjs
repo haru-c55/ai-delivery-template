@@ -1,23 +1,34 @@
 // 設計書とチケットの整合性を検査する。外部ライブラリは使わない。
-// 使い方: node scripts/check-docs.mjs [--trace] [--root <dir>] [--base <比べるgitの版>]
+// 使い方: node scripts/check-docs.mjs [--trace] [--changes] [--root <dir>] [--base <比べるgitの版>]
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isTest, languageOf } from "./languages.mjs";
+import { readTable, section } from "./markdown.mjs";
 
 const DOC_STATUS = ["draft", "review", "approved"];
+const CHANGE_STATUS = [...DOC_STATUS, "rejected"];
 const TICKET_STATUS = ["todo", "doing", "review", "done"];
 const ID = /^[A-Z]+-\d{3}$/;
 /** ARC-000 の表に必ず残す項目。 */
-export const TECH_ITEMS = ["構成", "言語", "フレームワーク", "画面", "DB", "API形式", "認証", "テスト", "CI", "実行環境"];
+export const TECH_ITEMS = ["構成", "言語", "フレームワーク", "画面", "DB", "API形式", "認証", "テスト", "CI", "実行環境", "ブランチ戦略", "リリース戦略"];
+/** 「作る設計書の一覧」に必ず残す行。 */
+export const DELIVERABLES = [
+  "体制と関係者", "要件定義", "用語集", "ドメインモデル", "全体構成図", "共通部品の設計", "画面設計とモック", "画面遷移図", "API仕様（OpenAPI）", "エラー定義", "ER図",
+  "シーケンス図", "外部連携", "バッチ", "帳票", "テスト計画", "受け入れテスト", "移行と切り替え", "運用設計", "障害対応の手順書",
+];
+export const SIGNOFF = "合意（サインオフ）";
 /** 版と変更管理表が必要な文書。 */
-const VERSIONED = /^(RD|DOM|ARC|ADR|BD|BT|SCR|DD|OPS|RB)-/;
+const VERSIONED = /^(DOC|PJ|RD|DOM|ARC|CMN|ADR|BD|BT|SCR|ERR|DB|IF|BAT|RPT|DD|OPS|MIG|TP|UAT|RB)-/;
 const SKIP_DIRS = new Set([
   "node_modules", "storybook-static", ".git", ".next", ".venv", "venv", "__pycache__", "vendor", "target", "build", "dist", "examples",
 ]);
 const HEADING_ITEM = /^#{2,4} ((?:REQ|NFR)-\d{3})\b\s*(.*)$/gm;
 const TABLE_ITEM = /^\| *(API-\d{3}) *\|/gm;
+
+const isAcceptance = (doc) => /^UAT-/.test(doc.id ?? "");
+const isTestDoc = (doc) => /^(TP|UAT)-/.test(doc.id ?? "");
 
 function walk(dir) {
   if (!existsSync(dir)) return [];
@@ -44,24 +55,44 @@ export function parseFrontMatter(text) {
 
 /** 変更管理表の最後の行を返す。 */
 function lastChange(text) {
-  const table = /^## 変更管理表\s*\n+((?:\|.*(?:\n|$))+)/m.exec(text)?.[1];
-  const rows = table?.trim().split("\n").slice(2);
-  if (!rows?.length) return null;
-  const [version, date, summary, , , , approver] = rows.at(-1).split("|").slice(1).map((c) => c.trim());
-  return { version, date, summary, approver };
+  const row = readTable(section(text, "変更管理表") ?? "").at(-1);
+  return row ? { version: row["版"], date: row["日付"], summary: row["変更内容"], approver: row["承認者"] } : null;
+}
+
+/** 承認済みの文書で、合意の記録が足りないところを返す。 */
+function openSignoff(text, meta) {
+  const table = section(text, SIGNOFF);
+  if (table === null) return meta.id?.startsWith("RD-") ? [`「${SIGNOFF}」の節がありません`] : [];
+  const rows = readTable(table);
+  if (rows.length === 0) return ["合意する人がいません"];
+  return rows.flatMap((r) => {
+    const who = r["立場"] || "立場の記入がない行";
+    if (!["合意", "条件つき合意"].includes(r["結果"])) return [`${who}の合意がありません`];
+    if (r["結果"] === "条件つき合意" && !r["条件"]) return [`${who}の条件が書かれていません`];
+    if (r["対象の版"] !== meta.version) return [`${who}が合意した版 ${r["対象の版"] || "なし"} と、今の版 ${meta.version} が違います`];
+    return r["氏名"] && /^\d{4}-\d{2}-\d{2}$/.test(r["日付"]) ? [] : [`${who}の氏名か日付がありません`];
+  });
 }
 
 /** 比べる版から本文が変わったのに、version が同じ文書を見つける。 */
 export function findUnversioned(root, base) {
   const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const strip = (text) => text.replace(/^---[\s\S]*?\n---\n/, "").replace(/\n## 変更管理表[\s\S]*$/, "").trim();
-  return git("-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=M", base, "--", "docs").split("\n").filter((f) => f.endsWith(".md")).flatMap((file) => {
+  const changed = git("-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=M", base, "--", "docs", "api").split("\n");
+  const apiChange = changed.filter((f) => f === "api/openapi.yaml").flatMap((file) => {
+    const version = (text) => /^\s+version:\s*["']?([\d.]+)/m.exec(text)?.[1];
+    const same = version(git("show", `${base}:./${file}`)) === version(readFileSync(join(root, file), "utf8"));
+    const wasApproved = git("grep", "-lE", "^status: approved", base, "--", "docs").split("\n").filter(Boolean)
+      .some((name) => /^\| *API-\d{3} *\|/m.test(git("show", `${base}:./${name.slice(base.length + 1)}`)));
+    return same && wasApproved ? [`${file}: 承認済みのAPIが変わっています。API一覧のある文書と一緒に、version を上げてください`] : [];
+  });
+  return apiChange.concat(changed.filter((f) => f.endsWith(".md")).flatMap((file) => {
     const before = git("show", `${base}:./${file}`);
     const after = readFileSync(join(root, file), "utf8");
     const [old, now] = [parseFrontMatter(before), parseFrontMatter(after)];
     const same = old?.status === "approved" && VERSIONED.test(now?.id ?? "") && old.version === now.version;
     return same && strip(before) !== strip(after) ? [`${file}: 承認済みの内容が変わっています。version を上げ、変更管理表に書いてください`] : [];
-  });
+  }));
 }
 
 /** 技術選定で、まだ終わっていないことの一覧を返す。 */
@@ -80,6 +111,20 @@ function openTechnology(docs, items) {
       if (!adr) open.push(`${name}のADRがない`);
       else if (adr.doc.status !== "approved") open.push(`${name}の${row.adr}が未承認`);
     }
+  }
+  return open;
+}
+
+/** 作る設計書の一覧で、まだ決まっていないことを返す。 */
+function openDeliverables(docs) {
+  const doc = docs.find((d) => d.kind === "deliverables");
+  if (!doc) return ["作る設計書の一覧（kind: deliverables）がありません"];
+  const rows = new Map(readTable(doc.text).map((r) => [r["設計書"], r]));
+  const open = doc.status === "approved" ? [] : [`${doc.id} が未承認`];
+  for (const name of DELIVERABLES) {
+    const row = rows.get(name);
+    if (!["作る", "不要"].includes(row?.["決定"])) open.push(`${name}が未決定`);
+    else if (row["決定"] === "不要" && !row["リンクまたは理由"]) open.push(`${name}を不要とする理由がない`);
   }
   return open;
 }
@@ -108,7 +153,7 @@ export function inspect(root) {
     }
     const isTicket = file.startsWith("work");
     const doc = {
-      file, text, isTicket, id: meta.id, title: meta.title, status: meta.status, kind: meta.kind, type: meta.type,
+      file, text, isTicket, id: meta.id, title: meta.title, status: meta.status, kind: meta.kind, type: meta.type, version: meta.version,
       example: meta.example === "true", refs: Array.isArray(meta.refs) ? meta.refs : [],
     };
     docs.push(doc);
@@ -117,7 +162,7 @@ export function inspect(root) {
     else add(meta.id, file, meta.title, doc);
     if (!meta.title) errors.push(`${file}: title がありません`);
     if (meta.refs !== undefined && !Array.isArray(meta.refs)) errors.push(`${file}: refs は [A-001, B-001] の形にしてください`);
-    const allowed = isTicket ? TICKET_STATUS : DOC_STATUS;
+    const allowed = isTicket ? TICKET_STATUS : meta.id?.startsWith("CR-") ? CHANGE_STATUS : DOC_STATUS;
     if (!allowed.includes(meta.status)) errors.push(`${file}: status は ${allowed.join(" / ")} のどれかにしてください`);
     if (meta.status === "approved" && !(meta.approved_by && meta.approved_at)) {
       errors.push(`${file}: approved には approved_by と approved_at が必要です`);
@@ -134,6 +179,13 @@ export function inspect(root) {
         if (meta.status === "approved" && !change.approver) errors.push(`${file}: 承認した版の行に、承認者を書いてください`);
       }
     }
+    if (meta.status === "approved") {
+      for (const problem of openSignoff(text, meta)) errors.push(`${file}: ${problem}`);
+    }
+    const flow = meta.id?.startsWith("DD-") && meta.status !== "draft" ? section(text, "処理の流れ") : null;
+    if (flow !== null && !flow.includes("sequenceDiagram") && !/シーケンス図: 不要（.+）/.test(flow)) {
+      errors.push(`${file}: 「処理の流れ」にシーケンス図を入れるか、「シーケンス図: 不要（理由）」と書いてください`);
+    }
     for (const match of text.matchAll(HEADING_ITEM)) add(match[1], file, match[2], doc);
     for (const match of text.matchAll(TABLE_ITEM)) add(match[1], file, "", doc);
     for (const match of text.matchAll(/\]\((?!https?:|mailto:|#)([^)\s#]+)[^)]*\)/g)) {
@@ -141,11 +193,30 @@ export function inspect(root) {
     }
   }
 
+  // 合意した要件と基本設計の変更には、承認された変更依頼がいる
+  for (const doc of docs.filter((d) => /^(RD|BD)-/.test(d.id ?? ""))) {
+    for (const row of readTable(section(doc.text, "変更管理表") ?? "")) {
+      if (!/^\d+\.\d+$/.test(row["版"]) || Number.parseFloat(row["版"]) <= 1) continue;
+      const requests = (row["理由"] ?? "").match(/CR-\d{3}/g) ?? [];
+      if (requests.length === 0) errors.push(`${doc.file}: 版 ${row["版"]} の理由に、変更依頼（CR-xxx）を書いてください`);
+      for (const id of requests) {
+        const status = items.get(id)?.doc.status;
+        if (status !== "approved" && (doc.status === "approved" || !status || status === "rejected")) {
+          errors.push(`${doc.file}: 版 ${row["版"]} の ${id} が${status ? "承認されていません" : "ありません"}`);
+        }
+      }
+    }
+  }
+
   const technology = openTechnology(docs, items);
+  const deliverables = openDeliverables(docs);
   for (const doc of docs) {
     const gated = doc.isTicket && !doc.example && doc.type !== "spike" && doc.status !== "todo";
     if (gated && technology.length > 0) {
       errors.push(`${doc.file}: 技術選定が終わっていないため、${doc.status} に進められません（${technology.join("、")}）`);
+    }
+    if (gated && deliverables.length > 0) {
+      errors.push(`${doc.file}: 作る設計書が決まっていないため、${doc.status} に進められません（${deliverables.join("、")}）`);
     }
     for (const ref of doc.refs) {
       const target = items.get(ref);
@@ -165,12 +236,15 @@ export function inspect(root) {
       const mentions = docs.filter((d) => d !== item.doc && d.refs.includes(id));
       return {
         id, title: item.title, doc: item.doc,
-        design: mentions.filter((d) => !d.isTicket).map((d) => d.id),
+        design: mentions.filter((d) => !d.isTicket && !isTestDoc(d) && !d.id?.startsWith("CR-")).map((d) => d.id),
+        acceptance: mentions.filter((d) => isAcceptance(d) && readTable(section(d.text, "テスト") ?? "").some((r) => r["要件"]?.includes(id))).map((d) => d.id),
         tickets: mentions.filter((d) => d.isTicket).map((d) => `${d.id}(${d.status})`),
         tests: tests.filter((t) => t.text.includes(id)).map((t) => t.file),
       };
     });
+  const hasAcceptance = docs.some(isAcceptance);
   for (const row of trace) {
+    if (hasAcceptance && row.id.startsWith("REQ") && row.acceptance.length === 0) warnings.push(`${row.id}: 受け入れテストがありません`);
     if (row.design.length === 0) {
       (row.doc.status === "approved" ? errors : warnings).push(`${row.id}: 対応する設計書がありません`);
     }
@@ -218,10 +292,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 
   if (args.includes("--trace")) {
     const cell = (list) => list.join(", ") || "なし";
-    console.log("| 要件 | 名前 | 設計 | チケット | テスト |\n|---|---|---|---|---|");
+    console.log("| 要件 | 名前 | 設計 | チケット | 自動テスト | 受け入れ |\n|---|---|---|---|---|---|");
     for (const row of trace) {
-      console.log(`| ${row.id} | ${row.title} | ${cell(row.design)} | ${cell(row.tickets)} | ${cell(row.tests)} |`);
+      console.log(`| ${row.id} | ${row.title} | ${cell(row.design)} | ${cell(row.tickets)} | ${cell(row.tests)} | ${cell(row.acceptance)} |`);
     }
+    console.log();
+  }
+  if (args.includes("--changes")) {
+    console.log("| 変更依頼 | 名前 | 状態 | 関係する文書 |\n|---|---|---|---|");
+    for (const d of docs.filter((x) => x.id?.startsWith("CR-"))) console.log(`| ${d.id} | ${d.title} | ${d.status} | ${d.refs.join(", ")} |`);
     console.log();
   }
   for (const message of warnings) console.warn(`注意: ${message}`);
