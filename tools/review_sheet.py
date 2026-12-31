@@ -6,6 +6,7 @@
 
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
@@ -30,7 +31,9 @@ def text(cell, value):
 
 
 def lines(value, width):
-    return sum(max(1, -(-len(line) * 2 // max(1, width - 6))) for line in str(value or "").split("\n"))
+    """折り返した後の行数の見積もり。全角は半角2文字分とする。"""
+    size = lambda line: sum(2 if unicodedata.east_asian_width(c) in "WFA" else 1 for c in line)
+    return sum(max(1, -(-size(line) // (width - 2))) for line in str(value or "").split("\n"))
 
 
 def sheet(book, name, note, head, widths, rows, inputs=(), paper_fit=True):
@@ -52,7 +55,7 @@ def sheet(book, name, note, head, widths, rows, inputs=(), paper_fit=True):
             cell.alignment = Alignment(vertical="top", wrap_text=True)
             if head[i - 1] in inputs:
                 cell.fill = INPUT
-        ws.row_dimensions[r].height = min(409, max(1, *(lines(v, w) for v, w in zip(row, widths, strict=True))) * 20 + 6)
+        ws.row_dimensions[r].height = min(409, max(1, *(lines(v, w) for v, w in zip(row, widths, strict=True))) * 18 + 10)
     ws.freeze_panes = "A4"
     ws.sheet_view.showGridLines = False
     ws.print_title_rows = "3:3"
