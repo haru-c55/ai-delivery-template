@@ -30,7 +30,7 @@ def text(cell, value):
 
 
 def lines(value, width):
-    return sum(max(1, -(-len(line) * 2 // max(1, width - 2))) for line in str(value or "").split("\n"))
+    return sum(max(1, -(-len(line) * 2 // max(1, width - 6))) for line in str(value or "").split("\n"))
 
 
 def sheet(book, name, note, head, widths, rows, inputs=(), paper_fit=True):
@@ -52,7 +52,7 @@ def sheet(book, name, note, head, widths, rows, inputs=(), paper_fit=True):
             cell.alignment = Alignment(vertical="top", wrap_text=True)
             if head[i - 1] in inputs:
                 cell.fill = INPUT
-        ws.row_dimensions[r].height = min(400, max(1, *(lines(v, w) for v, w in zip(row, widths, strict=True))) * 17 + 4)
+        ws.row_dimensions[r].height = min(409, max(1, *(lines(v, w) for v, w in zip(row, widths, strict=True))) * 20 + 6)
     ws.freeze_panes = "A4"
     ws.sheet_view.showGridLines = False
     ws.print_title_rows = "3:3"
