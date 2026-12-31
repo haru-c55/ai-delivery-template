@@ -20,6 +20,7 @@ npm install
 npm run check               # 文書、OpenAPI、エラー定義の検査
 npx playwright install --only-shell chromium   # 初回だけ。PDFの作成に使う
 npm run package             # 業務ユーザー向けのPDFとExcelを作る
+npm run estimate            # 見積書の量から、金額を計算するExcelを作る（uvが必要）
 ```
 <!-- template:start -->
 ```bash
@@ -52,7 +53,7 @@ Node.js 22.18以上が必要。検査に使うだけで、**案件の開発言�
 | `work/tickets/` | 作業の単位と引き継ぎの記録 |
 | `docs/03_architecture/patterns/` | 6つの構成パターンと4つの言語の組み合わせ |
 | `delivery.config.json` | 業務ルールの置き場所。依存の検査に使う |
-| `tools/` | 配布用のPDFとExcelの作成、返ってきたExcelの取り込み |
+| `tools/` | 配布用のPDFとExcel、見積もりのExcelの作成、返ってきたExcelの取り込み |
 | `.claude/skills/` | 工程ごとの手順 |
 | `scripts/check-docs.mjs` | ID、参照、承認、技術選定、要件の抜け、ドメインの依存、合意、変更依頼を検査 |
 | `tools/check-api.mjs` | OpenAPI、エラー定義、API一覧、業務ルールのコードの食い違いを検査 |

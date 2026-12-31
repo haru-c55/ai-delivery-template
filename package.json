@@ -22,7 +22,9 @@
     "feedback": "uv run --quiet tools/review_sheet.py read",
     "example:package": "npm run example:build-storybook && node tools/package.mjs --root examples/request-approval",
     "check:api": "node tools/check-api.mjs && node tools/lint-api.mjs",
-    "changes": "node scripts/check-docs.mjs --changes"
+    "changes": "node scripts/check-docs.mjs --changes",
+    "estimate": "node tools/estimate.mjs",
+    "example:estimate": "node tools/estimate.mjs --root examples/request-approval"
   },
   "devDependencies": {
     "@fontsource-variable/noto-sans-jp": "^6.0.1",

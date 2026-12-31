@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { DELIVERABLES, TECH_ITEMS, findUnversioned, inspect } from "./check-docs.mjs";
+import { DELIVERABLES, TECH_ITEMS, VIEWPOINTS, findUnversioned, inspect } from "./check-docs.mjs";
 
 function run(files) {
   const root = mkdtempSync(join(tmpdir(), "check-docs-"));
@@ -23,8 +23,9 @@ const HISTORY = (version, approver) =>
 /** 版と変更管理表を付ける。meta で上書きできる。 */
 const signoff = (row) => `\n## 合意（サインオフ）\n| 立場 | 氏名 | 対象の版 | 結果 | 条件 | 日付 |\n|---|---|---|---|---|---|\n${row}\n`;
 const SIGNED = signoff("| 業務の責任者 | 担当者 | 1.0 | 合意 | | 2027-01-05 |");
+const viewpoints = (decide = () => "不要 | 使わない") => `\n## 要件の確認表\n| 観点 | 決定 | 番号または理由 |\n|---|---|---|\n${VIEWPOINTS.map((n) => `| ${n} | ${decide(n)} |`).join("\n")}\n`;
 const md = (meta, body = "") =>
-  plainMd({ version: "1.0", ...meta }, body + (meta.id?.startsWith("RD") && meta.status === "approved" ? SIGNED : "") + HISTORY("1.0", meta.status === "approved" ? "担当者" : ""));
+  plainMd({ version: "1.0", ...meta }, body + (meta.id?.startsWith("RD") && meta.status === "approved" ? viewpoints() + SIGNED : "") + HISTORY("1.0", meta.status === "approved" ? "担当者" : ""));
 const plainMd = (meta, body = "") => `---\n${Object.entries(meta).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n${body}`;
 const approved = { status: "approved", approved_by: "担当者", approved_at: "2027-01-05" };
 const table = (decide = () => "| 決めた | ADR-001 |") => TECH_ITEMS.map((name) => `| ${name} ${decide(name)}`).join("\n");
@@ -133,6 +134,16 @@ test("承認済みの内容を、版を上げずに変えたことを見つけ�
     writeFileSync(file, plainMd({ ...meta, version: "1.1" }, `5年\n${HISTORY("1.1", "担当者")}`));
     assert.deepEqual(findUnversioned(root, "HEAD"), []);
 
+    // 毎週直すリスクや実績は、版を上げなくてよい
+    const plan = (risk, body = "日程") => writeFileSync(join(root, "docs", "plan.md"), md({ id: "PLN-001", title: "計画", ...approved }, `${body}\n<!-- log -->\n${risk}\n<!-- /log -->\n`));
+    plan("a");
+    git("add", ".");
+    git("commit", "-qm", "plan");
+    plan("b");
+    assert.deepEqual(findUnversioned(root, "HEAD"), []);
+    plan("b", "日程の変更");
+    assert.equal(findUnversioned(root, "HEAD").length, 1);
+
     mkdirSync(join(root, "api"));
     const api = (version, path) => writeFileSync(join(root, "api", "openapi.yaml"), `info:\n  version: "${version}"\npaths: ${path}\n`);
     api("1.0", "a");
@@ -156,7 +167,7 @@ test("作る設計書が決まるまで着手できない", () => {
   has(run(missing), "作る設計書の一覧");
 });
 test("合意がそろわない要件定義の承認を見つける", () => {
-  const rd = (row) => ({ "docs/r.md": plainMd({ id: "RD-001", title: "要件", version: "1.0", ...approved }, (row ? signoff(row) : "") + HISTORY("1.0", "担当者")) });
+  const rd = (row) => ({ "docs/r.md": plainMd({ id: "RD-001", title: "要件", version: "1.0", ...approved }, viewpoints() + (row ? signoff(row) : "") + HISTORY("1.0", "担当者")) });
   has(run(rd()), "節がありません");
   has(run(rd("| 業務の責任者 | | | | | |")), "業務の責任者の合意がありません");
   has(run(rd("| 業務の責任者 | 担当者 | 0.9 | 合意 | | 2027-01-05 |")), "0.9 と、今の版 1.0");
@@ -179,7 +190,7 @@ test("受け入れテストのない要件に注意を出す", () => {
 test("合意後の要件の変更に、承認された変更依頼を求める", () => {
   const history = (reason) => `${HISTORY("1.0", "担当者")}| 1.1 | 2027-02-01 | 変更 | ${reason} | | | 担当者 |\n`;
   const rd = (reason, cr) => run({
-    "docs/r.md": plainMd({ id: "RD-001", title: "要件", version: "1.1", ...approved }, signoff("| 業務の責任者 | 担当者 | 1.1 | 合意 | | 2027-02-01 |") + history(reason)),
+    "docs/r.md": plainMd({ id: "RD-001", title: "要件", version: "1.1", ...approved }, viewpoints() + signoff("| 業務の責任者 | 担当者 | 1.1 | 合意 | | 2027-02-01 |") + history(reason)),
     ...(cr ? { "docs/c.md": plainMd({ id: "CR-001", title: "変更", ...cr }) } : {}),
   });
   has(rd("要望"), "変更依頼（CR-xxx）");
@@ -211,4 +222,58 @@ test("証拠のない本番前の確認は承認できない", () => {
   has(prr("未", ""), "済んでいません");
   has(prr("済", ""), "証拠");
   assert.deepEqual(prr("済", "記録の場所").errors, []);
+});
+test("決まっていない観点のある要件定義は承認できない", () => {
+  const rd = (table) => run({ "docs/r.md": plainMd({ id: "RD-001", title: "要件", version: "1.0", ...approved }, `### NFR-001 速さ\n${table}${SIGNED}${HISTORY("1.0", "担当者")}`) });
+  const one = (value) => rd(viewpoints((n) => (n === "性能" ? value : "不要 | 使わない")));
+  has(rd(""), "要件の確認表");
+  has(one("未決定 | "), "性能が決まっていません");
+  has(one("不要 | "), "性能を不要とする理由");
+  has(one("決めた | NFR-009"), "番号がありません");
+  has(one("決めた | 速くする"), "番号がありません");
+  assert.ok(!one("決めた | NFR-001").errors.some((e) => e.includes("性能")));
+  const second = { "docs/s.md": plainMd({ id: "RD-002", title: "追加", version: "1.0", ...approved }, `要件の確認表: RD-001 を参照\n${SIGNED}${HISTORY("1.0", "担当者")}`) };
+  assert.ok(!run({ ...good, ...second }).errors.some((e) => e.includes("s.md")));
+  has(run(second), "要件の確認表");
+});
+test("観点の説明と、ひな形の行がそろっている", () => {
+  const read = (name) => readFileSync(new URL(`../docs/01_requirements/${name}`, import.meta.url), "utf8");
+  for (const name of VIEWPOINTS) {
+    assert.ok(read("viewpoints.md").includes(`| ${name} |`), name);
+    assert.ok(read("_template.md").includes(`| ${name} | 未決定 |`), name);
+  }
+});
+test("見積書の幅、根拠、出典の抜けと、書かれた金額を見つける", () => {
+  const est = ({ days = "1 | 2 | 3", why = "実績", source = "公式", extra = "" } = {}) => run({ "docs/e.md": md({ id: "EST-001", title: "見積", status: "review" },
+    `${extra}\n## 開発と体制\n| 番号 | 工程 | 役割 | 少なめ | 標準 | 多め | 根拠 |\n|---|---|---|---|---|---|---|\n| 1 | 開発 | 担当 | ${days} | ${why} |\n## 動かし続ける費用\n| 番号 | 分類 | 少なめ | 標準 | 多め | 量の根拠 | 単価の出典 | 確認日 |\n|---|---|---|---|---|---|---|---|\n| 1 | AI | 0 | 1 | 1,000 | 件数 | ${source} | 2027-01-05 |\n`) });
+  assert.deepEqual(est().errors, []);
+  has(est({ days: "3 | 2 | 4" }), "少なめ ≦ 標準");
+  has(est({ days: "1 | | 3" }), "数字で書いて");
+  has(est({ why: "" }), "根拠がありません");
+  has(est({ source: "" }), "単価の出典がありません");
+  for (const money of ["80,000円", "100 万円", "$20", "￥500"]) has(est({ extra: `単価は${money}` }), "Excelに入れて");
+});
+test("担当や期限のないリスクはエラー、期限切れは注意にする", () => {
+  const plan = (row) => {
+    const root = mkdtempSync(join(tmpdir(), "check-docs-"));
+    try {
+      mkdirSync(join(root, "docs"));
+      writeFileSync(join(root, "docs", "p.md"),
+        md({ id: "PLN-001", title: "計画", status: "review" }, `## リスク\n| 番号 | 担当 | 期限 | 状態 |\n|---|---|---|---|\n| RSK-001 | ${row} |\n`));
+      return inspect(root, "2027-02-01");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+  has(plan(" | 2027-02-10 | 対応中"), "RSK-001");
+  has(plan("担当者 | 近いうち | 対応中"), "RSK-001");
+  assert.match(plan("担当者 | 2027-01-31 | 対応中").warnings.join(), /期限 2027-01-31/);
+  assert.deepEqual(plan("担当者 | 2027-02-01 | 対応中").warnings, []);
+  assert.deepEqual(plan("担当者 | 2027-01-31 | 終了").warnings, []);
+});
+test("行動のない予算の通知を見つける", () => {
+  const fin = (action) => run({ "docs/f.md": md({ id: "FIN-001", title: "費用", status: "review" },
+    `## 責任者\n| 役割 | 担当 |\n|---|---|\n| 費用 | 担当者 |\n## 予算と通知\n| 対象 | 通知の条件 | 通知先 | 行動 | 自動で止めるか |\n|---|---|---|---|---|\n| 月 | 80% | 担当 | ${action} | 止めない |\n## 1件あたりの費用\n| 指標 | 計算 |\n|---|---|\n| 1件 | 費用 ÷ 件数 |\n`) });
+  assert.deepEqual(fin("調べる").errors, []);
+  has(fin(""), "行動がありません");
 });

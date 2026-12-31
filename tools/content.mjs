@@ -7,7 +7,7 @@ import { cells, readTable, sections } from "../scripts/markdown.mjs";
 export const HISTORY = "変更管理表";
 export const QUESTIONS = "確認してほしいこと";
 const DEV_COLUMNS = new Set(["コードでの名前", "HTTP", "検知する場所", "記録（ログ）"]);
-const KIND_ORDER = ["PJ", "RD", "BD", "SCR", "RPT", "ERR", "DOM"];
+const KIND_ORDER = ["PJ", "PLN", "RD", "BD", "SCR", "RPT", "ERR", "DOM"];
 
 const files = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));

@@ -12,6 +12,8 @@ example: true
 |---|---|---|---|
 | 体制と関係者 | 必ず | 作る | [PJ-001](../01_requirements/PJ-001-organization.md) |
 | 要件定義 | 必ず | 作る | [RD-001](../01_requirements/RD-001-request-approval.md) |
+| 計画とリスク | 必ず | 作る | [PLN-001](../01_requirements/PLN-001-plan.md) |
+| 見積書 | 必ず | 作る | [EST-001](../01_requirements/EST-001-estimate.md) |
 | 用語集 | 必ず | 作る | [DOM-000](../02_domain/glossary.md) |
 | ドメインモデル | 業務のルールや状態がある | 作る | [DOM-001](../02_domain/DOM-001-approval.md) |
 | 全体構成図 | 必ず | 作る | [ARC-001](../03_architecture/ARC-001-overview.md) |
@@ -29,6 +31,7 @@ example: true
 | 受け入れテスト | 必ず | 作る | [UAT-001](../08_test/UAT-001-approval.md) |
 | 移行と切り替え | 今のシステムやデータから移る | 不要 | メールからのデータ移行はしない |
 | 運用設計 | 必ず | 作る | [OPS-001](../06_operations-design/OPS-001-approval.md) |
+| 費用の管理（FinOps） | クラウドやAIなど、使った分だけ費用がかかる | 作る | [FIN-001](../06_operations-design/FIN-001-finops.md) |
 | 可観測性の設計 | 本番で動かす | 作る | [OBS-001](../06_operations-design/OBS-001-observability.md) |
 | 障害対応の手順書 | 本番で動かす | 作る | [RB-001](../07_operations/runbooks/RB-001-high-error-rate.md) |
 | 本番前の確認 | 初めて公開する、構成を大きく変える | 作る | |
