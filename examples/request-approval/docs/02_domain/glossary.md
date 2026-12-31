@@ -2,6 +2,8 @@
 id: DOM-000
 title: 用語集
 status: review
+version: 0.1
+audience: business
 example: true
 ---
 # 用語集
@@ -15,3 +17,8 @@ example: true
 | 判断 | `Decision` | 承認または却下の記録 | 決裁、処理 |
 | 申請者 | `applicantId` | 申請を作った人 | 起票者 |
 | 承認者 | `approverId` | 判断した人 | 決裁者 |
+
+## 変更管理表
+| 版 | 日付 | 変更内容 | 理由 | 影響する文書 | 変更者 | 承認者 |
+|---|---|---|---|---|---|---|
+| 0.1 | 2026-12-31 | 初版 | | | 作成者（例） | |

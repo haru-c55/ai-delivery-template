@@ -9,8 +9,8 @@ body { margin: 0; color: var(--text); font: 16px/1.7 system-ui, "Hiragino Sans",
 .request dl { display: grid; grid-template-columns: 8em 1fr; gap: 8px 16px; margin: 0 0 24px; padding: 16px 0; border-block: 1px solid var(--line); }
 .request dt { color: var(--muted); }
 .request dd { margin: 0; overflow-wrap: anywhere; }
-.request label { display: block; font-weight: 600; }
-.request textarea { box-sizing: border-box; width: 100%; padding: 8px; border: 1px solid #7a8494; border-radius: 4px; font: inherit; }
+.request label { display: block; margin-top: 12px; font-weight: 600; }
+.request input, .request textarea { box-sizing: border-box; width: 100%; padding: 8px; border: 1px solid #7a8494; border-radius: 4px; font: inherit; }
 .request .error { margin: 4px 0 0; color: var(--danger); }
 .request .actions { display: flex; gap: 12px; margin-top: 16px; }
 .request button { padding: 8px 20px; border: 1px solid var(--primary); border-radius: 4px; background: var(--primary); color: #fff; font: inherit; cursor: pointer; }

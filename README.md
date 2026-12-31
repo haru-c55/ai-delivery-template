@@ -11,6 +11,8 @@ npm install                 # ここから下は例題を動かすとき
 npm run example:check
 npm run example:trace
 npm run example:storybook   # http://localhost:6006
+npx playwright install --only-shell chromium   # 初回だけ。PDFの作成に使う
+npm run example:package     # 業務ユーザー向けのPDFとExcelを作る
 ```
 Node.js 22.18以上が必要。検査に使うだけで、**案件の開発言語は決めていない。**
 
@@ -28,9 +30,13 @@ Node.js 22.18以上が必要。検査に使うだけで、**案件の開発言�
 | `work/tickets/` | 作業の単位と引き継ぎの記録 |
 | `docs/03_architecture/patterns/` | 6つの構成パターンと4つの言語の組み合わせ |
 | `delivery.config.json` | 業務ルールの置き場所。依存の検査に使う |
+| `tools/` | 配布用のPDFとExcelの作成、返ってきたExcelの取り込み |
 | `examples/` | 例題。構成A + TypeScript |
 | `.claude/skills/` | 工程ごとの手順 |
 | `scripts/check-docs.mjs` | ID、参照、承認、技術選定、要件の抜け、ドメインの依存を検査 |
+
+## 置き場所と共有
+案件ごとに、組織の非公開リポジトリへ置く。詳しくは [ナレッジの置き場所と共有](docs/00_guide/knowledge-sharing.md)。
 
 ## 検査できる言語
 テストと要件の対応、ドメインの依存は、TypeScript / JavaScript、Go、Java、Pythonを調べる。

@@ -30,12 +30,17 @@ flowchart LR
 
 ## 状態
 設計書は `draft` → `review` → `approved`。承認したら `approved_by` と `approved_at` を書く。
-承認後に中身を変えるときは `review` に戻す。
+承認後に中身を変えるときは `review` に戻し、版を上げる。
+
+版は、承認前を `0.1`、`0.2`、最初の承認を `1.0` とする。その後は、合意の変更を `1.1`、大きな変更を `2.0` とする。誤字の修正だけなら版は上げず、`review` にも戻さない。その判断は人がする。
 
 チケットは `todo` → `doing` → `review` → `done`。
 `doing` に進めるのは、`refs` の設計書と技術選定が、すべて `approved` のときだけ。`npm run check` が検査する。
 
 技術を選ぶための試作は、チケットに `type: spike` を付けると承認前でも着手できる。試作のコードは製品に入れず、結果をADRに残す。
+
+## 業務ユーザーとの確認
+`audience: business` の文書から、PDFの確認資料とExcelの確認表を作って配る。Markdownを原本とし、配った側のファイルは直接直さない。手順は `/business-review`、置き場所は[ナレッジの共有](knowledge-sharing.md)。
 
 ## 役割
 - **人:** 目的と優先順位、承認、顧客との合意、本番への変更

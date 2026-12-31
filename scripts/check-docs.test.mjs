@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { TECH_ITEMS, inspect } from "./check-docs.mjs";
+import { TECH_ITEMS, findUnversioned, inspect } from "./check-docs.mjs";
 
 function run(files) {
   const root = mkdtempSync(join(tmpdir(), "check-docs-"));
@@ -17,7 +18,11 @@ function run(files) {
     rmSync(root, { recursive: true, force: true });
   }
 }
-const md = (meta, body = "") => `---\n${Object.entries(meta).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n${body}`;
+const HISTORY = (version, approver) =>
+  `\n## 変更管理表\n| 版 | 日付 | 変更内容 | 理由 | 影響する文書 | 変更者 | 承認者 |\n|---|---|---|---|---|---|---|\n| ${version} | 2027-01-05 | 初版 | | | | ${approver} |\n`;
+/** 版と変更管理表を付ける。meta で上書きできる。 */
+const md = (meta, body = "") => plainMd({ version: "1.0", ...meta }, body + HISTORY("1.0", meta.status === "approved" ? "担当者" : ""));
+const plainMd = (meta, body = "") => `---\n${Object.entries(meta).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n${body}`;
 const approved = { status: "approved", approved_by: "担当者", approved_at: "2027-01-05" };
 const table = (decide = () => "| 決めた | ADR-001 |") => TECH_ITEMS.map((name) => `| ${name} ${decide(name)}`).join("\n");
 const technology = (body, meta = approved) => md({ id: "ARC-000", title: "技術選定", kind: "technology", ...meta }, body);
@@ -97,3 +102,31 @@ for (const [language, { dir, file, extra, ok, ng }] of Object.entries(domainCase
 }
 test("ドメインの場所の書き間違いを見つける", () =>
   has(run({ "delivery.config.json": '{"domain":["none"]}' }), "検査できるソースがありません"));
+
+test("変更管理表の抜けと、版の食い違いを見つける", () => {
+  const meta = { id: "RD-001", title: "要件", status: "draft" };
+  has(run({ "docs/r.md": plainMd({ ...meta, version: "0.1" }) }), "変更管理表");
+  has(run({ "docs/r.md": plainMd(meta, HISTORY("1.0", "")) }), "version は");
+  has(run({ "docs/r.md": plainMd({ ...meta, version: "1.1" }, HISTORY("1.0", "")) }), "違います");
+  has(run({ "docs/r.md": plainMd({ ...meta, ...approved, version: "1.0" }, HISTORY("1.0", "")) }), "承認者を書いて");
+});
+test("承認済みの内容を、版を上げずに変えたことを見つける", () => {
+  const root = mkdtempSync(join(tmpdir(), "check-docs-"));
+  const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { stdio: "ignore" });
+  const meta = { id: "RD-001", title: "要件", ...approved };
+  try {
+    mkdirSync(join(root, "docs"));
+    const file = join(root, "docs", "要件.md");
+    writeFileSync(file, md(meta, "7年\n"));
+    git("init", "-q");
+    git("add", ".");
+    git("commit", "-qm", "x");
+    assert.deepEqual(findUnversioned(root, "HEAD"), []);
+    writeFileSync(file, md(meta, "5年\n"));
+    assert.equal(findUnversioned(root, "HEAD").length, 1);
+    writeFileSync(file, plainMd({ ...meta, version: "1.1" }, `5年\n${HISTORY("1.1", "担当者")}`));
+    assert.deepEqual(findUnversioned(root, "HEAD"), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

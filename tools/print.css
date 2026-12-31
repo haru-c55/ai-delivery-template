@@ -1,0 +1,22 @@
+body { font: 10.5pt/1.75 "Noto Sans JP Variable", sans-serif; color: #1c2430; margin: 0; overflow-wrap: anywhere; }
+h1 { font-size: 18pt; line-height: 1.4; margin: 0 0 14pt; }
+h2 { font-size: 13pt; margin: 20pt 0 6pt; padding-bottom: 3pt; border-bottom: 1px solid #aab2bf; }
+h3 { font-size: 11pt; margin: 14pt 0 4pt; }
+h1, h2, h3, figcaption { break-after: avoid; }
+p, ul { margin: 4pt 0 8pt; }
+ul { padding-left: 16pt; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 12pt; font-size: 9.5pt; line-height: 1.55; }
+th, td { border: 1px solid #b8bfca; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+th { background: #eef1f5; font-weight: 600; white-space: nowrap; }
+td:first-child { min-width: 5em; }
+.ids td:first-child { white-space: nowrap; }
+thead { display: table-header-group; }
+tr, figure, .mermaid { break-inside: avoid; }
+.page { break-before: page; }
+.cover h1 { font-size: 24pt; margin: 30pt 0 24pt; }
+.mermaid { text-align: center; margin: 8pt 0; background: none; white-space: normal; }
+.mermaid svg { max-width: 100%; }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt; margin: 8pt 0 12pt; }
+figure { margin: 0; }
+figcaption { font-weight: 600; font-size: 9.5pt; margin-bottom: 4pt; }
+figure img { box-sizing: border-box; width: 100%; border: 1px solid #b8bfca; padding: 6pt; }

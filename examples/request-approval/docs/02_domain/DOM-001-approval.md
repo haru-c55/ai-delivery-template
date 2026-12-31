@@ -2,6 +2,7 @@
 id: DOM-001
 title: ドメインモデル 申請
 status: review
+version: 0.1
 example: true
 refs: [REQ-001, REQ-002, NFR-001, DOM-000]
 ---
@@ -34,3 +35,8 @@ stateDiagram-v2
 ```
 
 実装は `packages/domain/src/approval-request.ts`。
+
+## 変更管理表
+| 版 | 日付 | 変更内容 | 理由 | 影響する文書 | 変更者 | 承認者 |
+|---|---|---|---|---|---|---|
+| 0.1 | 2026-12-31 | 初版 | | | 作成者（例） | |

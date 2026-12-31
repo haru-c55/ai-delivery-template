@@ -1,1 +1,8 @@
-{ "domain": ["packages/domain/src"] }
+{
+  "title": "申請と承認（例題）",
+  "version": "0.1",
+  "domain": [
+    "packages/domain/src"
+  ],
+  "storybook": "packages/ui/storybook-static"
+}

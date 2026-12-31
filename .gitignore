@@ -4,3 +4,4 @@ storybook-static/
 .env
 .env.*
 !.env.example
+dist/

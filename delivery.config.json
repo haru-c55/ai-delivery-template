@@ -1,1 +1,6 @@
-{ "domain": [] }
+{
+  "title": "<案件名>",
+  "version": "0.1",
+  "domain": [],
+  "storybook": ""
+}

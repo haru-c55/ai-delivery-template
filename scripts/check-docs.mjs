@@ -1,7 +1,8 @@
 // 設計書とチケットの整合性を検査する。外部ライブラリは使わない。
-// 使い方: node scripts/check-docs.mjs [--trace] [--root <dir>]
+// 使い方: node scripts/check-docs.mjs [--trace] [--root <dir>] [--base <比べるgitの版>]
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isTest, languageOf } from "./languages.mjs";
 
@@ -10,6 +11,8 @@ const TICKET_STATUS = ["todo", "doing", "review", "done"];
 const ID = /^[A-Z]+-\d{3}$/;
 /** ARC-000 の表に必ず残す項目。 */
 export const TECH_ITEMS = ["構成", "言語", "フレームワーク", "画面", "DB", "API形式", "認証", "テスト", "CI", "実行環境"];
+/** 版と変更管理表が必要な文書。 */
+const VERSIONED = /^(RD|DOM|ARC|ADR|BD|BT|SCR|DD|OPS|RB)-/;
 const SKIP_DIRS = new Set([
   "node_modules", "storybook-static", ".git", ".next", ".venv", "venv", "__pycache__", "vendor", "target", "build", "dist", "examples",
 ]);
@@ -37,6 +40,28 @@ export function parseFrontMatter(text) {
     data[pair[1]] = list ? list[1].split(",").map((v) => v.trim()).filter(Boolean) : pair[2];
   }
   return data;
+}
+
+/** 変更管理表の最後の行を返す。 */
+function lastChange(text) {
+  const table = /^## 変更管理表\s*\n+((?:\|.*(?:\n|$))+)/m.exec(text)?.[1];
+  const rows = table?.trim().split("\n").slice(2);
+  if (!rows?.length) return null;
+  const [version, date, summary, , , , approver] = rows.at(-1).split("|").slice(1).map((c) => c.trim());
+  return { version, date, summary, approver };
+}
+
+/** 比べる版から本文が変わったのに、version が同じ文書を見つける。 */
+export function findUnversioned(root, base) {
+  const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const strip = (text) => text.replace(/^---[\s\S]*?\n---\n/, "").replace(/\n## 変更管理表[\s\S]*$/, "").trim();
+  return git("-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=M", base, "--", "docs").split("\n").filter((f) => f.endsWith(".md")).flatMap((file) => {
+    const before = git("show", `${base}:./${file}`);
+    const after = readFileSync(join(root, file), "utf8");
+    const [old, now] = [parseFrontMatter(before), parseFrontMatter(after)];
+    const same = old?.status === "approved" && VERSIONED.test(now?.id ?? "") && old.version === now.version;
+    return same && strip(before) !== strip(after) ? [`${file}: 承認済みの内容が変わっています。version を上げ、変更管理表に書いてください`] : [];
+  });
 }
 
 /** 技術選定で、まだ終わっていないことの一覧を返す。 */
@@ -71,9 +96,9 @@ export function inspect(root) {
     else items.set(id, { file, title, doc });
   };
 
-  const files = [...walk(join(root, "docs")), ...walk(join(root, "work"))].filter((f) => f.endsWith(".md"));
+  const files = [...walk(join(root, "docs")), ...walk(join(root, "work", "tickets"))].filter((f) => f.endsWith(".md"));
   for (const path of files) {
-    if (path.endsWith("_template.md")) continue;
+    if (/^_template.*\.md$/.test(basename(path))) continue;
     const file = relative(root, path);
     const text = readFileSync(path, "utf8");
     const meta = parseFrontMatter(text);
@@ -99,6 +124,16 @@ export function inspect(root) {
     }
     if (isTicket && doc.refs.length === 0) errors.push(`${file}: refs に要件か設計書を入れてください`);
 
+    if (VERSIONED.test(meta.id ?? "")) {
+      const change = lastChange(text);
+      if (!/^\d+\.\d+$/.test(meta.version ?? "")) errors.push(`${file}: version は 0.1 の形で書いてください`);
+      if (!change) errors.push(`${file}: 最後に「変更管理表」を付けてください`);
+      else {
+        if (change.version !== meta.version) errors.push(`${file}: version ${meta.version} と、変更管理表の最後の版 ${change.version} が違います`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(change.date) || !change.summary) errors.push(`${file}: 変更管理表の最後の行に、日付と変更内容を書いてください`);
+        if (meta.status === "approved" && !change.approver) errors.push(`${file}: 承認した版の行に、承認者を書いてください`);
+      }
+    }
     for (const match of text.matchAll(HEADING_ITEM)) add(match[1], file, match[2], doc);
     for (const match of text.matchAll(TABLE_ITEM)) add(match[1], file, "", doc);
     for (const match of text.matchAll(/\]\((?!https?:|mailto:|#)([^)\s#]+)[^)]*\)/g)) {
@@ -172,6 +207,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const rootIndex = args.indexOf("--root");
   const root = rootIndex >= 0 ? resolve(args[rootIndex + 1]) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const { errors, warnings, trace, docs } = inspect(root);
+  const baseIndex = args.indexOf("--base");
+  if (baseIndex >= 0) {
+    try {
+      errors.push(...findUnversioned(root, args[baseIndex + 1]));
+    } catch {
+      errors.push(`gitの ${args[baseIndex + 1]} と比べられません`);
+    }
+  }
 
   if (args.includes("--trace")) {
     const cell = (list) => list.join(", ") || "なし";
