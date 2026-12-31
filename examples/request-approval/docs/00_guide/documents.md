@@ -29,7 +29,9 @@ example: true
 | 受け入れテスト | 必ず | 作る | [UAT-001](../08_test/UAT-001-approval.md) |
 | 移行と切り替え | 今のシステムやデータから移る | 不要 | メールからのデータ移行はしない |
 | 運用設計 | 必ず | 作る | [OPS-001](../06_operations-design/OPS-001-approval.md) |
+| 可観測性の設計 | 本番で動かす | 作る | [OBS-001](../06_operations-design/OBS-001-observability.md) |
 | 障害対応の手順書 | 本番で動かす | 作る | [RB-001](../07_operations/runbooks/RB-001-high-error-rate.md) |
+| 本番前の確認 | 初めて公開する、構成を大きく変える | 作る | |
 
 ## 変更管理表
 | 版 | 日付 | 変更内容 | 理由 | 影響する文書 | 変更者 | 承認者 |

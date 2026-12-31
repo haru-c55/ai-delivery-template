@@ -188,3 +188,27 @@ test("合意後の要件の変更に、承認された変更依頼を求める",
   has(rd("CR-001", { status: "rejected" }), "承認されていません");
   assert.deepEqual(rd("CR-001", approved).errors, []);
 });
+test("要件につながらないSLOと、手順書のない呼び出しを見つける", () => {
+  const ops = ({ need = "REQ-001", action = "呼び出し", runbook = "RB-001", to = "当番", status = "review" } = {}) => run({
+    ...good,
+    "docs/rb.md": md({ id: "RB-001", title: "手順", status: "draft" }),
+    "docs/o.md": md({ id: "OPS-001", title: "運用", ...approved, status },
+      `## SLOとエラーバジェット\n| 要件 | 指標 |\n|---|---|\n| ${need} | 成功率 |\n## 監視と通知\n| 条件 | 対応（呼び出し / チケット） | 通知先 | 手順 |\n|---|---|---|---|\n| 失敗 | ${action} | ${to} | ${runbook} |\n`),
+  });
+  assert.deepEqual(ops().errors, []);
+  assert.deepEqual(ops({ status: "approved" }).errors, []);
+  assert.deepEqual(ops({ action: "チケット", runbook: "調べる" }).errors, []);
+  has(ops({ need: "NFR-099" }), "実在する要件");
+  has(ops({ need: "" }), "実在する要件");
+  has(ops({ action: "高" }), "呼び出しかチケット");
+  has(ops({ runbook: "後で書く" }), "手順書（RB-xxx）");
+  has(ops({ runbook: "RB-009" }), "手順書（RB-xxx）");
+  has(ops({ to: "", status: "approved" }), "空欄");
+});
+test("証拠のない本番前の確認は承認できない", () => {
+  const prr = (result, proof) => run({ ...good, "docs/p.md": md({ id: "PRR-001", title: "確認", ...approved },
+    `| 観点 | 確かめること | 結果 | 証拠 | 確かめた人 |\n|---|---|---|---|---|\n| 復旧 | 戻せた | ${result} | ${proof} | 担当者 |\n`) });
+  has(prr("未", ""), "済んでいません");
+  has(prr("済", ""), "証拠");
+  assert.deepEqual(prr("済", "記録の場所").errors, []);
+});

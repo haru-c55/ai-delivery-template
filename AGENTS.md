@@ -16,9 +16,9 @@
 | 基本設計（画面、API、モック） | `docs/04_basic-design/`、`api/openapi.yaml` | BD / BT / SCR / API / ERR / DB / IF / BAT / RPT | `/basic-design` |
 | 詳細設計 | `docs/05_detailed-design/` | DD | `/detailed-design` |
 | 実装 | 場所は技術選定で決める。作業は `work/tickets/` | T | `/implement-ticket` |
-| 運用設計 | `docs/06_operations-design/` | OPS / MIG | `/operations-design` |
+| 運用設計 | `docs/06_operations-design/` | OPS / OBS / MIG | `/operations-design` |
 | テスト計画、受け入れテスト | `docs/08_test/` | TP / UAT | `/acceptance-test` |
-| 運用 | `docs/07_operations/` | RB / INC | `/operate` |
+| 運用 | `docs/07_operations/` | RB / INC / PRR | `/operate` |
 
 構成、言語、ブランチ、リリースの候補は `docs/03_architecture/patterns/`。
 <!-- template:start -->

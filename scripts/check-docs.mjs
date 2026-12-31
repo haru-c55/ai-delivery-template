@@ -16,11 +16,11 @@ export const TECH_ITEMS = ["構成", "言語", "フレームワーク", "画面"
 /** 「作る設計書の一覧」に必ず残す行。 */
 export const DELIVERABLES = [
   "体制と関係者", "要件定義", "用語集", "ドメインモデル", "全体構成図", "共通部品の設計", "画面設計とモック", "画面遷移図", "API仕様（OpenAPI）", "エラー定義", "ER図",
-  "シーケンス図", "外部連携", "バッチ", "帳票", "テスト計画", "受け入れテスト", "移行と切り替え", "運用設計", "障害対応の手順書",
+  "シーケンス図", "外部連携", "バッチ", "帳票", "テスト計画", "受け入れテスト", "移行と切り替え", "運用設計", "可観測性の設計", "障害対応の手順書", "本番前の確認",
 ];
 export const SIGNOFF = "合意（サインオフ）";
 /** 版と変更管理表が必要な文書。 */
-const VERSIONED = /^(DOC|PJ|RD|DOM|ARC|CMN|ADR|BD|BT|SCR|ERR|DB|IF|BAT|RPT|DD|OPS|MIG|TP|UAT|RB)-/;
+const VERSIONED = /^(DOC|PJ|RD|DOM|ARC|CMN|ADR|BD|BT|SCR|ERR|DB|IF|BAT|RPT|DD|OPS|OBS|MIG|PRR|TP|UAT|RB)-/;
 const SKIP_DIRS = new Set([
   "node_modules", "storybook-static", ".git", ".next", ".venv", "venv", "__pycache__", "vendor", "target", "build", "dist", "examples",
 ]);
@@ -71,6 +71,36 @@ function openSignoff(text, meta) {
     if (r["結果"] === "条件つき合意" && !r["条件"]) return [`${who}の条件が書かれていません`];
     if (r["対象の版"] !== meta.version) return [`${who}が合意した版 ${r["対象の版"] || "なし"} と、今の版 ${meta.version} が違います`];
     return r["氏名"] && /^\d{4}-\d{2}-\d{2}$/.test(r["日付"]) ? [] : [`${who}の氏名か日付がありません`];
+  });
+}
+
+/** 運用設計で、要件につながらないSLO、手順のない呼び出し、埋まっていない欄を返す。 */
+function openOperations(doc, items) {
+  const problems = [];
+  const slos = readTable(section(doc.text, "SLOとエラーバジェット") ?? "");
+  const alerts = readTable(section(doc.text, "監視と通知") ?? "");
+  if (slos.length === 0) problems.push("SLOがありません");
+  for (const slo of slos) {
+    const ids = (slo["要件"] ?? "").match(/(REQ|NFR)-\d{3}/g) ?? [];
+    if (ids.length === 0 || ids.some((id) => !items.has(id))) problems.push(`SLO「${slo["指標"]}」が、実在する要件とつながっていません`);
+  }
+  for (const alert of alerts) {
+    const [name, action] = [alert["条件"], alert["対応（呼び出し / チケット）"]];
+    if (!["呼び出し", "チケット"].includes(action)) problems.push(`通知「${name}」の対応を、呼び出しかチケットにしてください`);
+    const runbook = /RB-\d{3}/.exec(alert["手順"] ?? "")?.[0];
+    if (action === "呼び出し" && !items.has(runbook)) problems.push(`呼び出し「${name}」に、手順書（RB-xxx）がありません`);
+  }
+  if (doc.status === "approved" && [...slos, ...alerts].some((row) => Object.values(row).includes(""))) problems.push("SLOか通知の表に空欄があります");
+  return problems;
+}
+
+/** 承認された本番前の確認で、済んでいない行と証拠のない行を返す。 */
+function openReadiness(doc) {
+  const rows = readTable(doc.text);
+  if (rows.length === 0) return ["確認の表がありません"];
+  return rows.flatMap((r) => {
+    if (!["済", "対象外"].includes(r["結果"])) return [`「${r["確かめること"]}」が済んでいません`];
+    return r["証拠"] && r["確かめた人"] ? [] : [`「${r["確かめること"]}」の証拠か、確かめた人がありません`];
   });
 }
 
@@ -191,6 +221,11 @@ export function inspect(root) {
     for (const match of text.matchAll(/\]\((?!https?:|mailto:|#)([^)\s#]+)[^)]*\)/g)) {
       if (!existsSync(resolve(dirname(path), decodeURI(match[1])))) errors.push(`${file}: リンク先がありません: ${match[1]}`);
     }
+  }
+
+  for (const doc of docs) {
+    if (doc.id?.startsWith("OPS-") && doc.status !== "draft") errors.push(...openOperations(doc, items).map((p) => `${doc.file}: ${p}`));
+    if (doc.id?.startsWith("PRR-") && doc.status === "approved") errors.push(...openReadiness(doc).map((p) => `${doc.file}: ${p}`));
   }
 
   // 合意した要件と基本設計の変更には、承認された変更依頼がいる
